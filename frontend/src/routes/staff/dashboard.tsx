@@ -105,11 +105,6 @@ function OrdersTab({ orders }: { orders: Order[] }) {
     mutationFn: (documentId: string) => portalPost(`/staff/orders/${documentId}/approve`),
     onSuccess: invalidate,
   });
-  const statusMutation = useMutation({
-    mutationFn: (vars: { documentId: string; status: string }) =>
-      portalPost(`/staff/orders/${vars.documentId}/status`, { status: vars.status }),
-    onSuccess: invalidate,
-  });
   const checkoutMutation = useMutation({
     mutationFn: (documentId: string) => portalPost(`/staff/orders/${documentId}/checkout`),
     onSuccess: invalidate,
@@ -163,26 +158,9 @@ function OrdersTab({ orders }: { orders: Order[] }) {
             )}
             {o.status === "approved" && (
               <button
-                onClick={() =>
-                  statusMutation.mutate({ documentId: o.documentId, status: "picking" })
-                }
-                className="rounded-full border border-border px-5 py-2 text-sm font-medium"
-              >
-                Start picking
-              </button>
-            )}
-            {(o.status === "picking" || o.status === "approved") && (
-              <button
-                onClick={() => statusMutation.mutate({ documentId: o.documentId, status: "ready" })}
-                className="rounded-full border border-border px-5 py-2 text-sm font-medium"
-              >
-                Mark ready
-              </button>
-            )}
-            {(o.status === "ready" || o.status === "picking") && (
-              <button
                 onClick={() => checkoutMutation.mutate(o.documentId)}
-                className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background"
+                disabled={checkoutMutation.isPending}
+                className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background disabled:opacity-50"
               >
                 <PackageCheck className="h-4 w-4" /> Check out
               </button>
