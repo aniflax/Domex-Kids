@@ -1,22 +1,56 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Clock, MapPin, Sparkles, Star, Truck, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Lock,
+  MapPin,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  Truck,
+  X,
+} from "lucide-react";
 import { Reveal } from "@/components/site/Reveal";
-import { images, site } from "@/lib/site-config";
-import { fetchHomeCategories, fetchHomeProducts, fetchVideos } from "@/lib/strapi";
-import type { Product, Category, Video } from "@/lib/strapi-types";
+import { images } from "@/lib/site-config";
+import { fetchHomeCategories, fetchVideos } from "@/lib/strapi";
+import { portalGet, mediaUrl, formatPrice } from "@/lib/portal";
+import { useAuth } from "@/lib/auth";
+import type { Category, Video } from "@/lib/strapi-types";
 
 import heroImg from "../assets/hero-new.jpg";
 import facilityImg from "../assets/facility.jpg";
 
+type CatalogVariant = {
+  documentId: string;
+  color: string;
+  size: string;
+  sku: string | null;
+  photo: { url: string } | null;
+  available: number;
+};
+type CatalogProduct = {
+  documentId: string;
+  title: string;
+  tagline: string | null;
+  subText: string | null;
+  price: number | null;
+  photos: { url: string; formats?: Record<string, { url: string }> }[];
+  category: { documentId: string; title: string } | null;
+  showOnHomepage: boolean;
+  unlocked: boolean;
+  variants: CatalogVariant[];
+};
+
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [homeCategories, homeProducts, videos] = await Promise.all([
+    const [homeCategories, videos] = await Promise.all([
       fetchHomeCategories().catch(() => [] as Category[]),
-      fetchHomeProducts().catch(() => [] as Product[]),
       fetchVideos().catch(() => [] as Video[]),
     ]);
-    return { homeCategories, homeProducts, videos };
+    return { homeCategories, videos };
   },
   head: () => ({
     meta: [
@@ -119,10 +153,21 @@ function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
 
 function Home() {
   useReveal();
-  const { homeCategories, homeProducts, videos } = Route.useLoaderData();
-  const [quickView, setQuickView] = useState<Product | null>(null);
-  const [selectedImage, setSelectedImage] = useState(0);
+  const { homeCategories, videos } = Route.useLoaderData();
+  const { user } = useAuth();
+  const isAuthed = Boolean(user);
+  const [quickView, setQuickView] = useState<CatalogProduct | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
+
+  // Featured products come from the catalogue so the same unlock/Master-Pass
+  // rule applies on the homepage as on /products.
+  const catalogQuery = useQuery({
+    queryKey: ["catalog", "products"],
+    queryFn: () => portalGet<{ products: CatalogProduct[] }>("/catalog/products"),
+    enabled: isAuthed,
+    refetchInterval: 10000,
+  });
+  const featured = (catalogQuery.data?.products ?? []).filter((p) => p.showOnHomepage);
 
   return (
     <>
@@ -136,7 +181,9 @@ function Home() {
               </div>
               <h1 className="font-serif text-[2.5rem] leading-[1.05] tracking-tight text-foreground sm:text-5xl lg:text-[4rem]">
                 Premium Kids Fashion
-                <span className="block whitespace-nowrap text-xl italic text-brand sm:whitespace-normal sm:text-5xl lg:text-[4rem]">for Retailers Across India</span>
+                <span className="block whitespace-nowrap text-xl italic text-brand sm:whitespace-normal sm:text-5xl lg:text-[4rem]">
+                  for Retailers Across India
+                </span>
               </h1>
               <p className="mt-6 hidden max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg lg:block">
                 Trusted wholesale manufacturer delivering trendy boys' shirts, t-shirts and jeans
@@ -357,34 +404,48 @@ function Home() {
             </Link>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8">
-            {homeProducts.map((p, i) => (
+            {featured.length === 0 && (
+              <p className="text-sm text-muted-foreground col-span-full">
+                {isAuthed
+                  ? "No featured products yet — keep shopping the collection."
+                  : "Sign in to see featured products and stock."}
+              </p>
+            )}
+            {featured.map((p, i) => (
               <article
-                key={p.id}
+                key={p.documentId}
                 className="reveal group rounded-2xl border border-border bg-white p-3 transition-shadow duration-500 hover:shadow-xl md:p-6"
                 style={{ transitionDelay: `${i * 100}ms` }}
               >
-                <div className="aspect-[4/5] overflow-hidden rounded-xl bg-secondary">
-                  <img
-                    src={p.image}
-                    alt={p.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
-                  />
+                <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-secondary">
+                  {p.photos?.[0] ? (
+                    <img
+                      src={mediaUrl(p.photos[0])}
+                      alt={p.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
+                    />
+                  ) : null}
+                  {isAuthed && !p.unlocked && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/55 text-white backdrop-blur-[2px]">
+                      <Lock className="h-6 w-6" />
+                      <span className="text-xs font-medium">Locked</span>
+                    </div>
+                  )}
                 </div>
                 <div className="mt-2 md:mt-6">
                   <div className="text-[0.6rem] tracking-[0.2em] text-brand uppercase md:text-xs">
-                    {p.price ? `From ₹${p.price}` : "Ages 1–16"}
+                    {p.price !== null ? `From ${formatPrice(p.price)}` : "Ages 1–16"}
                   </div>
-                  <h3 className="mt-1 font-serif text-sm md:text-2xl">{p.name}</h3>
-                  <p className="mt-1 hidden text-xs text-muted-foreground leading-relaxed md:mt-2 md:block md:text-sm">{p.subText}</p>
+                  <h3 className="mt-1 font-serif text-sm md:text-2xl">{p.title}</h3>
+                  <p className="mt-1 hidden text-xs text-muted-foreground leading-relaxed md:mt-2 md:block md:text-sm">
+                    {p.subText}
+                  </p>
                   <button
-                    onClick={() => {
-                      setQuickView(p);
-                      setSelectedImage(0);
-                    }}
+                    onClick={() => setQuickView(p)}
                     className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand link-underline cursor-pointer md:mt-5 md:text-sm md:gap-2"
                   >
-                    Shop Now
+                    {p.unlocked ? "Shop Now" : "View"}
                   </button>
                 </div>
               </article>
@@ -501,21 +562,24 @@ function Home() {
             </h2>
           </div>
           <div className="grid gap-8 lg:grid-cols-2">
-          <div className="reveal grid grid-cols-3 gap-3 md:gap-4">
-            {[
-              ["Wholesale Orders", Truck],
-              ["Bulk Manufacturing", Sparkles],
-              ["Pan India Delivery", MapPin],
-              ["Retail Partnerships", Check],
-              ["Fast Dispatch", Clock],
-              ["Quality Assurance", Star],
-            ].map(([label, Icon]) => (
-              <div key={label as string} className="card-soft flex flex-col gap-2 p-3 md:gap-3 md:p-6">
-                <Icon className="h-4 w-4 text-brand md:h-6 md:w-6" />
-                <div className="font-serif text-xs md:text-lg">{label as string}</div>
-              </div>
-            ))}
-          </div>
+            <div className="reveal grid grid-cols-3 gap-3 md:gap-4">
+              {[
+                ["Wholesale Orders", Truck],
+                ["Bulk Manufacturing", Sparkles],
+                ["Pan India Delivery", MapPin],
+                ["Retail Partnerships", Check],
+                ["Fast Dispatch", Clock],
+                ["Quality Assurance", Star],
+              ].map(([label, Icon]) => (
+                <div
+                  key={label as string}
+                  className="card-soft flex flex-col gap-2 p-3 md:gap-3 md:p-6"
+                >
+                  <Icon className="h-4 w-4 text-brand md:h-6 md:w-6" />
+                  <div className="font-serif text-xs md:text-lg">{label as string}</div>
+                </div>
+              ))}
+            </div>
             <div className="reveal hidden rounded-3xl border border-border bg-white p-8 md:p-10 lg:block">
               <div className="text-xs tracking-[0.25em] text-brand uppercase">Business Process</div>
               <h3 className="mt-2 font-serif text-3xl">How an order flows</h3>
@@ -592,14 +656,11 @@ function Home() {
         </div>
       </section>
 
-      {/* Quick view modal */}
+      {/* Quick view */}
       {quickView && (
         <div
           className="fixed inset-0 z-[70] bg-foreground/60 backdrop-blur-sm flex items-center justify-center p-4 animate-[fade-in_0.3s_ease-out]"
-          onClick={() => {
-            setQuickView(null);
-            setSelectedImage(0);
-          }}
+          onClick={() => setQuickView(null)}
         >
           <div
             className="bg-background rounded-3xl overflow-hidden max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl animate-[fade-up_0.4s_ease-out]"
@@ -607,19 +668,18 @@ function Home() {
           >
             <div className="grid md:grid-cols-2">
               <div className="aspect-square md:aspect-auto">
-                <img
-                  src={quickView.gallery[selectedImage] || quickView.image}
-                  alt={quickView.name}
-                  className="w-full h-full object-cover transition-opacity duration-300"
-                />
+                {quickView.photos?.[0] ? (
+                  <img
+                    src={mediaUrl(quickView.photos[0])}
+                    alt={quickView.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : null}
               </div>
               <div className="p-8 md:p-10 relative">
                 <button
                   aria-label="Close"
-                  onClick={() => {
-                    setQuickView(null);
-                    setSelectedImage(0);
-                  }}
+                  onClick={() => setQuickView(null)}
                   className="absolute top-5 right-5 p-2 rounded-full border hover:bg-secondary"
                 >
                   <X size={16} />
@@ -627,38 +687,52 @@ function Home() {
                 <div className="text-xs uppercase tracking-[0.2em] text-brand">
                   {quickView.tagline || "Premium Quality"}
                 </div>
-                <h3 className="mt-3 font-serif text-3xl md:text-4xl">{quickView.name}</h3>
-                <p className="mt-4 text-muted-foreground leading-relaxed">{quickView.subText}</p>
-                {quickView.gallery.length > 0 && (
-                  <div className="mt-6 grid grid-cols-3 gap-2">
-                    {quickView.gallery.map((src, k) => (
-                      <button
-                        key={k}
-                        onClick={() => setSelectedImage(k)}
-                        className={`aspect-square rounded-xl overflow-hidden bg-secondary transition-all duration-200 ${
-                          selectedImage === k
-                            ? "ring-2 ring-brand ring-offset-2"
-                            : "opacity-70 hover:opacity-100"
-                        }`}
-                      >
-                        <img src={src} alt="" className="w-full h-full object-cover" />
-                      </button>
-                    ))}
+                <h3 className="mt-3 font-serif text-3xl md:text-4xl">{quickView.title}</h3>
+                {quickView.price !== null && (
+                  <p className="mt-2 font-medium">{formatPrice(quickView.price)}</p>
+                )}
+                <p className="mt-3 text-muted-foreground leading-relaxed">{quickView.subText}</p>
+
+                {!isAuthed ? (
+                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
+                    <p className="font-serif text-lg">Sign in to shop</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Sign in with Google to view stock and hold items.
+                    </p>
+                    <Link to="/login" className="btn-solid mt-4 w-full">
+                      Sign in
+                    </Link>
+                  </div>
+                ) : !quickView.unlocked ? (
+                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
+                    <Lock className="mx-auto h-6 w-6 text-brand" />
+                    <p className="mt-2 font-serif text-lg">This category is locked</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Ask our staff for the 4-digit code, or scan the QR they show you.
+                    </p>
+                    <Link
+                      to="/products"
+                      search={{ category: quickView.category?.documentId ?? "" }}
+                      className="btn-solid mt-4 w-full"
+                    >
+                      Unlock to shop
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      {quickView.variants.length} colour/size option
+                      {quickView.variants.length === 1 ? "" : "s"} available.
+                    </p>
+                    <Link
+                      to="/products"
+                      search={{ category: quickView.category?.documentId ?? "" }}
+                      className="btn-solid mt-3 w-full gap-2"
+                    >
+                      <ShoppingBag className="h-4 w-4" /> Choose options &amp; add to cart
+                    </Link>
                   </div>
                 )}
-                {quickView.description && (
-                  <div className="mt-6 text-sm text-muted-foreground whitespace-pre-line">
-                    {quickView.description}
-                  </div>
-                )}
-                <a
-                  href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hii, I am Interested in ${quickView.tagline || "Premium Quality"} ${quickView.name} share more details`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-8 inline-flex items-center gap-2 rounded-full bg-foreground text-background px-5 py-3 text-sm font-medium hover:bg-brand transition-colors"
-                >
-                  Shop now
-                </a>
               </div>
             </div>
           </div>

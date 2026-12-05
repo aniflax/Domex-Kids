@@ -149,20 +149,6 @@ export async function fetchHomeCategories(): Promise<Category[]> {
   return res.data.map(mapCategory);
 }
 
-export async function fetchHomeProducts(): Promise<Product[]> {
-  const res = await fetch(
-    strapiUrl("/products", {
-      "filters[showOnHomepage][$eq]": "true",
-      "populate[0]": "category",
-      "populate[1]": "photos",
-      "populate[2]": "variants",
-    }),
-  );
-  if (!res.ok) throw new Error(`Strapi API error: ${res.status}`);
-  const json: { data: StrapiProduct[] } = await res.json();
-  return json.data.map(mapProduct);
-}
-
 export async function fetchAllProducts(): Promise<Product[]> {
   const res = await fetch(
     strapiUrl("/products", {

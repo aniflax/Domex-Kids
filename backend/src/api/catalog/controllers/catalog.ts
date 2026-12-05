@@ -205,6 +205,7 @@ export default ({ strapi }: { strapi: any }) => ({
           description: product.description ?? null,
           price: product.price ?? null,
           photos: product.photos ?? [],
+          showOnHomepage: product.showOnHomepage ?? false,
           category: product.category
             ? { documentId: catDoc, title: product.category.title }
             : null,
