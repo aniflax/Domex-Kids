@@ -41,18 +41,18 @@ async function ensureUploadPermissions(strapi: Core.Strapi) {
  * authenticated role so any logged-in user can reach them.
  */
 const PORTAL_ROUTE_GROUPS: Array<[string, string, string[]]> = [
-  ['auth', 'auth', ['me']],
+  ['auth', 'auth', ['me', 'updateProfile']],
   [
     'catalog',
     'catalog',
-    ['home', 'category', 'unlockCode', 'unlockScan', 'getCart', 'addToCart', 'updateCart', 'removeCart', 'request'],
+    ['home', 'category', 'unlockCode', 'unlockScan', 'getCart', 'addToCart', 'updateCart', 'removeCart', 'request', 'myOrders'],
   ],
   [
     'staff',
     'staff',
-    ['customers', 'categoryCode', 'unlock', 'masterPass', 'orders', 'updateOrderStatus', 'checkout', 'logs'],
+    ['customers', 'categoryCode', 'unlock', 'masterPass', 'orders', 'approveOrder', 'updateOrderStatus', 'checkout', 'logs'],
   ],
-  ['manage', 'manage', ['users', 'setRole', 'inventory', 'clearSession', 'logs']],
+  ['manage', 'manage', ['users', 'setRole', 'inventory', 'orders', 'clearSession', 'logs']],
 ];
 
 async function ensurePortalPermissions(strapi: Core.Strapi) {

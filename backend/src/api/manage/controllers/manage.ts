@@ -54,12 +54,35 @@ export default ({ strapi }: { strapi: any }) => ({
       });
       let totalStock = 0;
       let totalReserved = 0;
+      const productRows: any[] = [];
       for (const p of products) {
-        for (const v of p.variants ?? []) {
-          totalStock += v.stock ?? 0;
-          totalReserved += v.reserved ?? 0;
-        }
+        let pStock = 0;
+        let pReserved = 0;
+        const variants = (p.variants ?? []).map((v: any) => {
+          pStock += v.stock ?? 0;
+          pReserved += v.reserved ?? 0;
+          return {
+            documentId: v.documentId,
+            color: v.color,
+            size: v.size,
+            sku: v.sku ?? null,
+            stock: v.stock ?? 0,
+            reserved: v.reserved ?? 0,
+            available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
+          };
+        });
+        totalStock += pStock;
+        totalReserved += pReserved;
+        productRows.push({
+          documentId: p.documentId,
+          title: p.title,
+          stock: pStock,
+          reserved: pReserved,
+          available: Math.max(0, pStock - pReserved),
+          variants,
+        });
       }
+      productRows.sort((a, b) => String(a.title).localeCompare(String(b.title)));
       result.push({
         documentId: entry.documentId,
         title: entry.title,
@@ -67,10 +90,31 @@ export default ({ strapi }: { strapi: any }) => ({
         totalStock,
         totalReserved,
         available: Math.max(0, totalStock - totalReserved),
+        products: productRows,
       });
     }
     result.sort((a, b) => String(a.title).localeCompare(String(b.title)));
     return ctx.send({ categories: result });
+  },
+
+  async orders(ctx: any) {
+    requireRole(ctx, ['admin']);
+    const orders = await strapi.db.query('api::order.order').findMany({
+      populate: { customer: true, session: true },
+      orderBy: { requestedAt: 'desc' },
+      limit: 200,
+    });
+    return ctx.send({
+      orders: orders.map((o: any) => ({
+        documentId: o.documentId,
+        status: o.status,
+        requestedAt: o.requestedAt ?? null,
+        completedAt: o.completedAt ?? null,
+        totalItems: o.totalItems ?? 0,
+        customer: publicUser(o.customer),
+        items: o.items ?? [],
+      })),
+    });
   },
 
   async clearSession(ctx: any) {

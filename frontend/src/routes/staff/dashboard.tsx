@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { RequireRole, useAuth } from "@/lib/auth";
+import { CheckCircle2, PackageCheck, QrCode, Store, Users } from "lucide-react";
+import { RequireRole } from "@/lib/auth";
 import { portalGet, portalPost, type AppRole } from "@/lib/portal";
-import { PortalHeader } from "@/components/portal/PortalHeader";
+import { DashboardShell, OrderStatusBadge, StatCard } from "@/components/portal/DashboardShell";
 
 const ROLES: AppRole[] = ["staff", "admin"];
 
@@ -27,6 +28,8 @@ type Order = {
   items: { title: string; color: string; size: string; quantity: number }[];
 };
 
+type Tab = "orders" | "customers" | "codes";
+
 export const Route = createFileRoute("/staff/dashboard")({
   head: () => ({ meta: [{ title: "Staff dashboard — DomexKids" }] }),
   component: () => (
@@ -37,9 +40,18 @@ export const Route = createFileRoute("/staff/dashboard")({
 });
 
 function StaffDashboard() {
-  const { user } = useAuth();
-  const [tab, setTab] = useState<"customers" | "codes" | "orders">("customers");
+  const [tab, setTab] = useState<Tab>("orders");
 
+  const ordersQuery = useQuery({
+    queryKey: ["staff", "orders"],
+    queryFn: () => portalGet<{ orders: Order[] }>("/staff/orders"),
+    refetchInterval: 5000,
+  });
+  const customersQuery = useQuery({
+    queryKey: ["staff", "customers"],
+    queryFn: () => portalGet<{ customers: StaffCustomer[] }>("/staff/customers"),
+    refetchInterval: 5000,
+  });
   const categoriesQuery = useQuery({
     queryKey: ["staff", "categories"],
     queryFn: async () => {
@@ -48,75 +60,176 @@ function StaffDashboard() {
     },
   });
 
+  const orders = ordersQuery.data?.orders ?? [];
+  const pending = orders.filter((o) => o.status === "requested").length;
+  const liveCustomers = customersQuery.data?.customers ?? [];
+
   return (
-    <div className="min-h-screen bg-background">
-      <PortalHeader
-        title="Staff Dashboard"
-        subtitle={user?.appRole === "admin" ? "Admin access" : user?.fullName ?? user?.email ?? undefined}
-        right={
-          user?.appRole === "admin" ? (
-            <Link to="/staff/admin-dashboard" className="rounded-full border border-border px-4 py-1.5 text-sm font-medium">
-              Admin
-            </Link>
-          ) : undefined
-        }
-      />
-
-      <div className="mx-auto max-w-5xl px-4 py-5">
-        <div className="mb-5 flex gap-2">
-          {(["customers", "codes", "orders"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-full border px-4 py-1.5 text-sm font-medium capitalize ${
-                tab === t ? "border-foreground bg-foreground text-background" : "border-border"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-
-        {tab === "customers" && <CustomersTab categories={categoriesQuery.data ?? []} />}
-        {tab === "codes" && <CodesTab categories={categoriesQuery.data ?? []} />}
-        {tab === "orders" && <OrdersTab />}
+    <DashboardShell
+      eyebrow="Staff dashboard"
+      title="Front desk"
+      subtitle="Approve retailer orders, unlock categories, and share access codes."
+      tabs={[
+        { id: "orders", label: "Orders" },
+        { id: "customers", label: "Customers" },
+        { id: "codes", label: "Codes & QR" },
+      ]}
+      activeTab={tab}
+      onTab={(id) => setTab(id as Tab)}
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Pending approval" value={pending} hint="Orders waiting on you" />
+        <StatCard label="Open orders" value={orders.length} hint="Requested → ready" />
+        <StatCard label="Checked in" value={liveCustomers.length} hint="Customers in-store now" />
       </div>
+
+      <div className="mt-8">
+        {tab === "orders" && <OrdersTab orders={orders} />}
+        {tab === "customers" && (
+          <CustomersTab customers={liveCustomers} categories={categoriesQuery.data ?? []} />
+        )}
+        {tab === "codes" && <CodesTab categories={categoriesQuery.data ?? []} />}
+      </div>
+    </DashboardShell>
+  );
+}
+
+function OrdersTab({ orders }: { orders: Order[] }) {
+  const queryClient = useQueryClient();
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["staff", "orders"] });
+    queryClient.invalidateQueries({ queryKey: ["staff", "customers"] });
+  };
+  const approveMutation = useMutation({
+    mutationFn: (documentId: string) => portalPost(`/staff/orders/${documentId}/approve`),
+    onSuccess: invalidate,
+  });
+  const statusMutation = useMutation({
+    mutationFn: (vars: { documentId: string; status: string }) =>
+      portalPost(`/staff/orders/${vars.documentId}/status`, { status: vars.status }),
+    onSuccess: invalidate,
+  });
+  const checkoutMutation = useMutation({
+    mutationFn: (documentId: string) => portalPost(`/staff/orders/${documentId}/checkout`),
+    onSuccess: invalidate,
+  });
+
+  if (orders.length === 0) {
+    return (
+      <div className="rounded-3xl border border-border bg-white p-10 text-center text-sm text-muted-foreground">
+        No open orders right now.
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {orders.map((o) => (
+        <article key={o.documentId} className="rounded-3xl border border-border bg-white p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-serif text-xl">
+                {o.customer?.fullName ?? o.customer?.email ?? "Customer"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Order #{o.documentId.slice(0, 6)} ·{" "}
+                {o.requestedAt ? new Date(o.requestedAt).toLocaleString() : "—"}
+              </p>
+            </div>
+            <OrderStatusBadge status={o.status} />
+          </div>
+
+          <ul className="mt-4 divide-y divide-border">
+            {o.items.map((it, i) => (
+              <li key={i} className="flex items-center justify-between py-2 text-sm">
+                <span>{it.title}</span>
+                <span className="text-muted-foreground">
+                  {it.color} / {it.size} × {it.quantity}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {o.status === "requested" && (
+              <button
+                onClick={() => approveMutation.mutate(o.documentId)}
+                disabled={approveMutation.isPending}
+                className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" /> Approve order
+              </button>
+            )}
+            {o.status === "approved" && (
+              <button
+                onClick={() =>
+                  statusMutation.mutate({ documentId: o.documentId, status: "picking" })
+                }
+                className="rounded-full border border-border px-5 py-2 text-sm font-medium"
+              >
+                Start picking
+              </button>
+            )}
+            {(o.status === "picking" || o.status === "approved") && (
+              <button
+                onClick={() => statusMutation.mutate({ documentId: o.documentId, status: "ready" })}
+                className="rounded-full border border-border px-5 py-2 text-sm font-medium"
+              >
+                Mark ready
+              </button>
+            )}
+            {(o.status === "ready" || o.status === "picking") && (
+              <button
+                onClick={() => checkoutMutation.mutate(o.documentId)}
+                className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background"
+              >
+                <PackageCheck className="h-4 w-4" /> Check out
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
     </div>
   );
 }
 
-function CustomersTab({ categories }: { categories: { documentId: string; title: string }[] }) {
+function CustomersTab({
+  customers,
+  categories,
+}: {
+  customers: StaffCustomer[];
+  categories: { documentId: string; title: string }[];
+}) {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ["staff", "customers"],
-    queryFn: () => portalGet<{ customers: StaffCustomer[] }>("/staff/customers"),
-    refetchInterval: 4000,
-  });
-
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["staff", "customers"] });
   const unlockMutation = useMutation({
-    mutationFn: (vars: { sessionId: number; categoryDocumentId: string }) => portalPost("/staff/unlock", vars),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["staff", "customers"] }),
+    mutationFn: (vars: { sessionId: number; categoryDocumentId: string }) =>
+      portalPost("/staff/unlock", vars),
+    onSuccess: invalidate,
   });
   const masterMutation = useMutation({
     mutationFn: (sessionId: number) => portalPost("/staff/master-pass", { sessionId }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["staff", "customers"] }),
+    onSuccess: invalidate,
   });
 
-  const customers = data?.customers ?? [];
+  if (customers.length === 0) {
+    return (
+      <div className="rounded-3xl border border-border bg-white p-10 text-center text-sm text-muted-foreground">
+        No customers are checked in right now.
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-3">
-      {customers.length === 0 && (
-        <p className="rounded-xl border border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          No customers are checked in right now.
-        </p>
-      )}
+    <div className="grid gap-4 lg:grid-cols-2">
       {customers.map((c) => (
         <CustomerRow
           key={c.sessionId}
           customer={c}
           categories={categories}
-          onUnlock={(categoryDocumentId) => unlockMutation.mutate({ sessionId: c.sessionId, categoryDocumentId })}
+          onUnlock={(categoryDocumentId) =>
+            unlockMutation.mutate({ sessionId: c.sessionId, categoryDocumentId })
+          }
           onMasterPass={() => masterMutation.mutate(c.sessionId)}
         />
       ))}
@@ -136,48 +249,53 @@ function CustomerRow({
   onMasterPass: () => void;
 }) {
   const [selected, setSelected] = useState(categories[0]?.documentId ?? "");
-
   useEffect(() => {
     if (!selected && categories[0]) setSelected(categories[0].documentId);
   }, [categories, selected]);
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-3xl border border-border bg-white p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          {customer.customer?.picture ? (
-            <img src={customer.customer.picture} alt="" className="h-9 w-9 rounded-full" />
-          ) : (
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-sm">
-              {(customer.customer?.fullName ?? customer.customer?.email ?? "?").charAt(0).toUpperCase()}
-            </div>
-          )}
+          <div className="grid h-11 w-11 place-items-center overflow-hidden rounded-full bg-muted">
+            {customer.customer?.picture ? (
+              <img src={customer.customer.picture} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <Users className="h-5 w-5 text-brand" />
+            )}
+          </div>
           <div>
-            <p className="text-sm font-medium">{customer.customer?.fullName ?? customer.customer?.email}</p>
+            <p className="font-medium">{customer.customer?.fullName ?? customer.customer?.email}</p>
             <p className="text-xs text-muted-foreground">
-              {customer.customer?.email} · checked in {new Date(customer.checkInAt).toLocaleTimeString()}
+              {customer.customer?.email} · in since{" "}
+              {new Date(customer.checkInAt).toLocaleTimeString()}
             </p>
           </div>
         </div>
         {customer.masterPassActive && (
-          <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">
+          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
             Master Pass
           </span>
         )}
       </div>
 
-      {customer.unlocked.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Unlocked: {customer.unlocked.map((u) => u.title).join(", ")}
-        </p>
-      )}
-      {customer.cart.length > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          Cart: {customer.cart.map((i) => `${i.title} (${i.color}/${i.size}) ×${i.quantity}`).join(", ")}
-        </p>
+      {(customer.unlocked.length > 0 || customer.cart.length > 0) && (
+        <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+          {customer.unlocked.length > 0 && (
+            <p>Unlocked: {customer.unlocked.map((u) => u.title).join(", ")}</p>
+          )}
+          {customer.cart.length > 0 && (
+            <p>
+              Cart:{" "}
+              {customer.cart
+                .map((i) => `${i.title} (${i.color}/${i.size}) ×${i.quantity}`)
+                .join(", ")}
+            </p>
+          )}
+        </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <select
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
@@ -199,7 +317,7 @@ function CustomerRow({
           onClick={onMasterPass}
           className="rounded-full border border-border px-4 py-1.5 text-sm font-medium"
         >
-          Give 2-hour Master Pass
+          Master Pass (2h)
         </button>
       </div>
     </div>
@@ -207,8 +325,15 @@ function CustomerRow({
 }
 
 function CodesTab({ categories }: { categories: { documentId: string; title: string }[] }) {
+  if (categories.length === 0) {
+    return (
+      <div className="rounded-3xl border border-border bg-white p-10 text-center text-sm text-muted-foreground">
+        No categories yet.
+      </div>
+    );
+  }
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {categories.map((c) => (
         <CategoryCodeCard key={c.documentId} category={c} />
       ))}
@@ -229,95 +354,30 @@ function CategoryCodeCard({ category }: { category: { documentId: string; title:
 
   useEffect(() => {
     if (data?.qrUrl) {
-      QRCode.toDataURL(data.qrUrl, { width: 180, margin: 1 }).then(setQr).catch(() => setQr(null));
+      QRCode.toDataURL(data.qrUrl, { width: 180, margin: 1 })
+        .then(setQr)
+        .catch(() => setQr(null));
     }
   }, [data?.qrUrl]);
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 text-center">
-      <p className="text-sm font-medium">{category.title}</p>
-      <p className="mt-3 font-display text-4xl tracking-[0.3em]">{data?.code ?? "····"}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Tell the customer this code — it changes the moment it's used.
+    <div className="rounded-3xl border border-border bg-white p-6 text-center">
+      <div className="inline-flex items-center gap-2 text-xs uppercase tracking-wide text-brand">
+        <Store className="h-4 w-4" /> {category.title}
+      </div>
+      <p className="mt-3 font-display text-5xl tracking-[0.3em] text-foreground">
+        {data?.code ?? "····"}
       </p>
-      {qr && <img src={qr} alt="QR" className="mx-auto mt-3 rounded-lg" />}
-    </div>
-  );
-}
-
-function OrdersTab() {
-  const queryClient = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ["staff", "orders"],
-    queryFn: () => portalGet<{ orders: Order[] }>("/staff/orders"),
-    refetchInterval: 4000,
-  });
-
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["staff", "orders"] });
-    queryClient.invalidateQueries({ queryKey: ["staff", "customers"] });
-  };
-  const statusMutation = useMutation({
-    mutationFn: (vars: { documentId: string; status: string }) =>
-      portalPost(`/staff/orders/${vars.documentId}/status`, { status: vars.status }),
-    onSuccess: invalidate,
-  });
-  const checkoutMutation = useMutation({
-    mutationFn: (documentId: string) => portalPost(`/staff/orders/${documentId}/checkout`),
-    onSuccess: invalidate,
-  });
-
-  const orders = data?.orders ?? [];
-
-  return (
-    <div className="space-y-3">
-      {orders.length === 0 && (
-        <p className="rounded-xl border border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          No open pick-lists.
-        </p>
-      )}
-      {orders.map((o) => (
-        <div key={o.documentId} className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">{o.customer?.fullName ?? o.customer?.email ?? "Customer"}</p>
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize">{o.status}</span>
-          </div>
-          <ul className="mt-2 space-y-1 text-sm">
-            {o.items.map((it, i) => (
-              <li key={i} className="flex justify-between border-b border-border/50 pb-1">
-                <span>{it.title}</span>
-                <span className="text-muted-foreground">
-                  {it.color} / {it.size} × {it.quantity}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {o.status === "requested" && (
-              <button
-                onClick={() => statusMutation.mutate({ documentId: o.documentId, status: "picking" })}
-                className="rounded-full border border-border px-4 py-1.5 text-sm font-medium"
-              >
-                Start picking
-              </button>
-            )}
-            {o.status !== "ready" && (
-              <button
-                onClick={() => statusMutation.mutate({ documentId: o.documentId, status: "ready" })}
-                className="rounded-full border border-border px-4 py-1.5 text-sm font-medium"
-              >
-                Mark ready
-              </button>
-            )}
-            <button
-              onClick={() => checkoutMutation.mutate(o.documentId)}
-              className="rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background"
-            >
-              Check out customer
-            </button>
-          </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Share with the customer — it changes the moment it's used.
+      </p>
+      {qr ? (
+        <img src={qr} alt="QR code" className="mx-auto mt-4 rounded-lg" />
+      ) : (
+        <div className="mx-auto mt-4 grid h-[180px] w-[180px] place-items-center rounded-lg bg-muted">
+          <QrCode className="h-8 w-8 text-muted-foreground" />
         </div>
-      ))}
+      )}
     </div>
   );
 }

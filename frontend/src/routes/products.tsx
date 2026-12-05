@@ -68,7 +68,10 @@ function Products() {
   const [unlockTarget, setUnlockTarget] = useState<Category | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [addedVariant, setAddedVariant] = useState<string | null>(null);
+  const [selectedVariant, setSelectedVariant] = useState<string | null>(null);
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
 
   const filtered = !category
     ? allProducts
@@ -101,22 +104,23 @@ function Products() {
   const isUnlocked = access.masterPassActive || !activeCategory || Boolean(activeAccess?.unlocked);
 
   const addMutation = useMutation({
-    mutationFn: (variantDocumentId: string) =>
+    mutationFn: (vars: { variantDocumentId: string; quantity: number }) =>
       portalPost<{ ok: boolean; message?: string; available?: number }>("/catalog/cart", {
-        variantDocumentId,
-        quantity: 1,
+        variantDocumentId: vars.variantDocumentId,
+        quantity: vars.quantity,
       }),
-    onSuccess: (res, variantDocumentId) => {
+    onSuccess: (res) => {
       if (res.ok) {
-        setAddedVariant(variantDocumentId);
+        setAdded(true);
+        setCartError(null);
+        setQty(1);
         queryClient.invalidateQueries({ queryKey: ["catalog", "home"] });
-        setTimeout(() => setAddedVariant(null), 1500);
+        setTimeout(() => setAdded(false), 2000);
       } else {
-        setAddedVariant(null);
-        alert(res.message ?? "Could not add to cart");
+        setCartError(res.message ?? "Could not add to cart");
       }
     },
-    onError: (e) => alert(e instanceof Error ? e.message : "Could not add to cart"),
+    onError: (e) => setCartError(e instanceof Error ? e.message : "Could not add to cart"),
   });
 
   const unlockMutation = useMutation({
@@ -246,6 +250,10 @@ function Products() {
                       onClick={() => {
                         setActive(p);
                         setSelectedImage(0);
+                        setSelectedVariant(p.variants[0]?.documentId ?? null);
+                        setQty(1);
+                        setAdded(false);
+                        setCartError(null);
                       }}
                       className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand link-underline cursor-pointer md:mt-5 md:text-sm md:gap-2"
                     >
@@ -357,7 +365,7 @@ function Products() {
                 {active.variants.length > 0 && (
                   <div className="mt-6">
                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Available options
+                      Choose colour &amp; size
                     </div>
                     {!isUnlocked && activeCategory ? (
                       <button
@@ -371,23 +379,99 @@ function Products() {
                         <Lock className="h-4 w-4" /> Unlock category to view stock
                       </button>
                     ) : (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {active.variants.map((v) => (
-                          <button
-                            key={v.documentId}
-                            disabled={v.available <= 0 || addMutation.isPending}
-                            onClick={() => addMutation.mutate(v.documentId)}
-                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                              addedVariant === v.documentId
-                                ? "border-green-500 bg-green-50 text-green-700"
-                                : "border-border hover:bg-accent disabled:opacity-40"
-                            }`}
+                      <>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {active.variants.map((v) => {
+                            const soldOut = v.available <= 0;
+                            const isSel = selectedVariant === v.documentId;
+                            return (
+                              <button
+                                key={v.documentId}
+                                disabled={soldOut}
+                                onClick={() => {
+                                  setSelectedVariant(v.documentId);
+                                  setQty(1);
+                                  setAdded(false);
+                                  setCartError(null);
+                                }}
+                                className={`flex flex-col items-start rounded-xl border px-3 py-2 text-xs transition ${
+                                  soldOut
+                                    ? "border-border opacity-40"
+                                    : isSel
+                                      ? "border-brand bg-brand/10 text-brand ring-1 ring-brand"
+                                      : "border-border hover:bg-accent/10"
+                                }`}
+                              >
+                                <span className="font-medium">
+                                  {v.color} · {v.size}
+                                </span>
+                                <span
+                                  className={soldOut ? "text-destructive" : "text-muted-foreground"}
+                                >
+                                  {soldOut ? "Sold out" : `${v.available} left`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {(() => {
+                          const sel = active.variants.find((v) => v.documentId === selectedVariant);
+                          if (!sel) return null;
+                          const max = Math.min(sel.available, 99);
+                          return (
+                            <div className="mt-4 flex items-center gap-3">
+                              <div className="flex items-center rounded-full border border-border">
+                                <button
+                                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                                  disabled={qty <= 1}
+                                  className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
+                                >
+                                  −
+                                </button>
+                                <span className="w-8 text-center text-sm font-medium">{qty}</span>
+                                <button
+                                  onClick={() => setQty((q) => Math.min(max, q + 1))}
+                                  disabled={qty >= max}
+                                  className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <button
+                                onClick={() =>
+                                  addMutation.mutate({
+                                    variantDocumentId: sel.documentId,
+                                    quantity: qty,
+                                  })
+                                }
+                                disabled={addMutation.isPending || sel.available <= 0}
+                                className={`flex-1 rounded-full py-3 text-sm font-medium transition-colors disabled:opacity-50 ${
+                                  added
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-foreground text-background hover:bg-brand"
+                                }`}
+                              >
+                                {added
+                                  ? "Added to cart ✓"
+                                  : addMutation.isPending
+                                    ? "Adding…"
+                                    : "Add to cart"}
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        {cartError && <p className="mt-2 text-sm text-destructive">{cartError}</p>}
+                        {added && (
+                          <Link
+                            to="/cart"
+                            className="mt-2 inline-block text-xs font-medium text-brand underline underline-offset-2"
                           >
-                            {v.color} / {v.size} · {v.available}
-                            {addedVariant === v.documentId ? " ✓" : ""}
-                          </button>
-                        ))}
-                      </div>
+                            Go to cart to confirm your order →
+                          </Link>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
@@ -396,14 +480,16 @@ function Products() {
                   <p className="mt-4 font-medium">{formatPrice(active.price)}</p>
                 )}
 
-                <a
-                  href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hii, I am Interested in ${active.tagline || "Premium Quality"} ${active.name} share more details`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-8 inline-flex items-center gap-2 rounded-full bg-foreground text-background px-5 py-3 text-sm font-medium hover:bg-brand transition-colors"
-                >
-                  Shop now
-                </a>
+                {active.variants.length === 0 && (
+                  <a
+                    href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hii, I am Interested in ${active.tagline || "Premium Quality"} ${active.name} share more details`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-8 inline-flex items-center gap-2 rounded-full bg-foreground text-background px-5 py-3 text-sm font-medium hover:bg-brand transition-colors"
+                  >
+                    Enquire on WhatsApp
+                  </a>
+                )}
               </div>
             </div>
           </div>

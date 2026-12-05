@@ -123,17 +123,71 @@ export default ({ strapi }: { strapi: any }) => ({
   async orders(ctx: any) {
     requireRole(ctx, STAFF_ROLES);
     const orders = await strapi.db.query('api::order.order').findMany({
-      where: { status: { $in: ['requested', 'picking', 'ready'] } },
-      populate: { customer: true, session: true, items: true },
+      where: { status: { $in: ['requested', 'approved', 'picking', 'ready'] } },
+      populate: { customer: true, session: true },
       orderBy: { requestedAt: 'asc' },
     });
     return ctx.send({ orders: orders.map(publicOrder) });
   },
 
+  async approveOrder(ctx: any) {
+    const staffUser = requireRole(ctx, STAFF_ROLES);
+    const order = await strapi.db.query('api::order.order').findOne({
+      where: { documentId: ctx.params.documentId },
+      populate: { session: true, customer: true },
+    });
+    if (!order) return ctx.notFound('Order not found');
+    if (order.status !== 'requested') return ctx.badRequest('Only new orders can be approved');
+
+    const sessionId = typeof order.session === 'object' ? order.session?.id : order.session;
+
+    await strapi.db.transaction(async () => {
+      for (const item of order.items ?? []) {
+        if (!item.variantDocumentId) continue;
+        const variant = await strapi.db.query('api::variant.variant').findOne({
+          where: { documentId: item.variantDocumentId },
+        });
+        if (!variant) continue;
+        const qty = Math.max(1, item.quantity ?? 1);
+        await strapi.db.query('api::variant.variant').update({
+          where: { id: variant.id },
+          data: {
+            stock: Math.max(0, (variant.stock || 0) - qty),
+            reserved: Math.max(0, (variant.reserved || 0) - qty),
+          },
+        });
+      }
+      if (sessionId) {
+        const converted = await strapi.db.query('api::reservation.reservation').findMany({
+          where: { session: sessionId, status: 'converted' },
+        });
+        for (const r of converted) {
+          await strapi.db.query('api::reservation.reservation').update({
+            where: { id: r.id },
+            data: { status: 'released' },
+          });
+        }
+      }
+      await strapi.db.query('api::order.order').update({
+        where: { id: order.id },
+        data: { status: 'approved', handledBy: staffUser.id },
+      });
+    });
+
+    await audit(strapi, {
+      actorId: staffUser.id,
+      action: 'order.approve',
+      targetType: 'order',
+      targetId: order.documentId,
+      meta: { customerId: order.customer?.id, sessionId, totalItems: order.totalItems },
+    });
+    return ctx.send({ ok: true });
+  },
+
   async updateOrderStatus(ctx: any) {
     requireRole(ctx, STAFF_ROLES);
     const { status } = ctx.request.body ?? {};
-    if (!['requested', 'picking', 'ready'].includes(status)) return ctx.badRequest('Invalid status');
+    if (!['picking', 'ready'].includes(status)) return ctx.badRequest('Invalid status');
     const order = await strapi.db.query('api::order.order').findOne({ where: { documentId: ctx.params.documentId } });
     if (!order) return ctx.notFound('Order not found');
     await strapi.db.query('api::order.order').update({ where: { id: order.id }, data: { status } });
@@ -150,29 +204,16 @@ export default ({ strapi }: { strapi: any }) => ({
     const sessionId = order.session?.id;
     const now = new Date().toISOString();
 
+    // Stock was already decremented when the order was approved, so checkout
+    // only releases any leftover holds and closes the session.
     await strapi.db.transaction(async () => {
-      const converted = await strapi.db.query('api::reservation.reservation').findMany({
-        where: { session: sessionId, status: 'converted' },
-        populate: { variant: true },
-      });
-      for (const r of converted) {
-        if (r.variant) {
-          await strapi.db.query('api::variant.variant').update({
-            where: { id: r.variant.id },
-            data: {
-              stock: Math.max(0, (r.variant.stock || 0) - r.quantity),
-              reserved: Math.max(0, (r.variant.reserved || 0) - r.quantity),
-            },
-          });
-        }
-        await strapi.db.query('api::reservation.reservation').update({ where: { id: r.id }, data: { status: 'released' } });
+      if (sessionId) {
+        const active = await strapi.db.query('api::reservation.reservation').findMany({
+          where: { session: sessionId, status: 'active' },
+          populate: { variant: true },
+        });
+        for (const r of active) await releaseReservation(strapi, r, 'released');
       }
-
-      const active = await strapi.db.query('api::reservation.reservation').findMany({
-        where: { session: sessionId, status: 'active' },
-        populate: { variant: true },
-      });
-      for (const r of active) await releaseReservation(strapi, r, 'released');
 
       await strapi.db.query('api::order.order').update({
         where: { id: order.id },

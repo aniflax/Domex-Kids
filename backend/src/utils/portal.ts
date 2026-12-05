@@ -47,6 +47,7 @@ export function publicUser(user: any) {
     email: user.email,
     username: user.username,
     fullName: user.fullName ?? null,
+    phone: user.phone ?? null,
     picture: user.picture ?? null,
     appRole: user.appRole,
   };

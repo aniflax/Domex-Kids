@@ -10,6 +10,7 @@ export type PortalUser = {
   email: string;
   username: string;
   fullName: string | null;
+  phone: string | null;
   picture: string | null;
   appRole: AppRole;
 };

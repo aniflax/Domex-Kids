@@ -377,4 +377,24 @@ export default ({ strapi }: { strapi: any }) => ({
     });
     return ctx.send({ ok: true, order: { documentId: order.documentId, totalItems } });
   },
+
+  async myOrders(ctx: any) {
+    const user = requireAuth(ctx);
+    const orders = await strapi.db.query('api::order.order').findMany({
+      where: { customer: user.id },
+      populate: { customer: true, session: true },
+      orderBy: { requestedAt: 'desc' },
+      limit: 100,
+    });
+    return ctx.send({
+      orders: orders.map((o: any) => ({
+        documentId: o.documentId,
+        status: o.status,
+        requestedAt: o.requestedAt ?? null,
+        completedAt: o.completedAt ?? null,
+        totalItems: o.totalItems ?? 0,
+        items: o.items ?? [],
+      })),
+    });
+  },
 });

@@ -30,7 +30,7 @@
     },
     "status": {
       "type": "enumeration",
-      "enum": ["requested", "picking", "ready", "completed", "cancelled"],
+      "enum": ["requested", "approved", "picking", "ready", "completed", "cancelled"],
       "default": "requested"
     },
     "requestedAt": {

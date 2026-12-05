@@ -75,6 +75,9 @@
     "fullName": {
       "type": "string"
     },
+    "phone": {
+      "type": "string"
+    },
     "picture": {
       "type": "string"
     }
