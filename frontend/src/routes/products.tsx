@@ -17,6 +17,7 @@ type Variant = {
   color: string;
   size: string;
   sku: string | null;
+  photo: { url: string; formats?: Record<string, { url: string }> } | null;
   stock: number;
   available: number;
 };
@@ -160,6 +161,8 @@ function Products() {
 
   const selected = active?.variants.find((v) => v.documentId === selectedVariant) ?? null;
   const maxQty = selected ? Math.min(selected.available, 99) : 1;
+  const previewPhoto =
+    selected?.photo ?? active?.photos?.[selectedImage] ?? active?.photos?.[0] ?? null;
 
   return (
     <>
@@ -311,15 +314,9 @@ function Products() {
           >
             <div className="grid md:grid-cols-2">
               <div className="aspect-square md:aspect-auto">
-                {active.photos[selectedImage] ? (
+                {previewPhoto ? (
                   <img
-                    src={mediaUrl(active.photos[selectedImage])}
-                    alt={active.title}
-                    className="w-full h-full object-cover"
-                  />
-                ) : active.photos[0] ? (
-                  <img
-                    src={mediaUrl(active.photos[0])}
+                    src={mediaUrl(previewPhoto)}
                     alt={active.title}
                     className="w-full h-full object-cover"
                   />
@@ -374,10 +371,11 @@ function Products() {
                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       Choose colour &amp; size
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {active.variants.map((v) => {
                         const soldOut = v.available <= 0;
                         const isSel = selectedVariant === v.documentId;
+                        const thumb = v.photo ?? active.photos?.[0] ?? null;
                         return (
                           <button
                             key={v.documentId}
@@ -388,22 +386,38 @@ function Products() {
                               setAdded(false);
                               setCartError(null);
                             }}
-                            className={`flex flex-col items-start rounded-xl border px-3 py-2 text-xs transition ${
+                            className={`overflow-hidden rounded-xl border text-xs transition ${
                               soldOut
                                 ? "border-border opacity-40"
                                 : isSel
-                                  ? "border-brand bg-brand/10 text-brand ring-1 ring-brand"
-                                  : "border-border hover:bg-accent/10"
+                                  ? "border-brand ring-1 ring-brand"
+                                  : "border-border hover:border-brand"
                             }`}
                           >
-                            <span className="font-medium">
-                              {v.color} · {v.size}
-                            </span>
-                            <span
-                              className={soldOut ? "text-destructive" : "text-muted-foreground"}
-                            >
-                              {soldOut ? "Sold out" : `${v.available} left`}
-                            </span>
+                            <div className="relative aspect-square bg-secondary">
+                              {thumb ? (
+                                <img
+                                  src={mediaUrl(thumb)}
+                                  alt={`${v.color} ${v.size}`}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : null}
+                              {soldOut && (
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[0.6rem] font-medium text-white">
+                                  Sold out
+                                </span>
+                              )}
+                            </div>
+                            <div className={`p-2 text-left ${isSel ? "bg-brand/10" : ""}`}>
+                              <p className="font-medium">
+                                {v.color} · {v.size}
+                              </p>
+                              <p
+                                className={`text-[0.65rem] ${soldOut ? "text-destructive" : "text-muted-foreground"}`}
+                              >
+                                {soldOut ? "Unavailable" : `${v.available} left`}
+                              </p>
+                            </div>
                           </button>
                         );
                       })}

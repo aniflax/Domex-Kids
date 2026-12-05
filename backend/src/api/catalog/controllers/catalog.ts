@@ -73,6 +73,7 @@ function publicProduct(product: any) {
       color: v.color,
       size: v.size,
       sku: v.sku ?? null,
+      photo: v.photo ?? null,
       stock: v.stock ?? 0,
       available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
     })),
@@ -182,7 +183,7 @@ export default ({ strapi }: { strapi: any }) => ({
 
     const products = await strapi.db.query('api::product.product').findMany({
       where: { category: { $in: publishedIds }, publishedAt: { $notNull: true } },
-      populate: { photos: true, category: true, variants: true, subcategory: true },
+      populate: { photos: true, category: true, variants: { populate: { photo: true } }, subcategory: true },
     });
 
     const cartCount = await strapi.db.query('api::reservation.reservation').count({
@@ -219,6 +220,7 @@ export default ({ strapi }: { strapi: any }) => ({
               color: v.color,
               size: v.size,
               sku: v.sku ?? null,
+              photo: v.photo ?? null,
               stock: v.stock ?? 0,
               available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
             }))
@@ -249,7 +251,7 @@ export default ({ strapi }: { strapi: any }) => ({
 
     const products = await strapi.db.query('api::product.product').findMany({
       where: { category: { $in: resolved.ids }, publishedAt: { $notNull: true } },
-      populate: { photos: true, subcategory: true, variants: true },
+      populate: { photos: true, subcategory: true, variants: { populate: { photo: true } } },
     });
     return ctx.send({ locked: false, category, products: products.map(publicProduct) });
   },

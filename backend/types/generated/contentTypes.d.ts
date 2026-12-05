@@ -863,6 +863,7 @@ export interface ApiVariantVariant extends Struct.CollectionTypeSchema {
       'api::variant.variant'
     > &
       Schema.Attribute.Private;
+    photo: Schema.Attribute.Media<'images'>;
     product: Schema.Attribute.Relation<'manyToOne', 'api::product.product'>;
     publishedAt: Schema.Attribute.DateTime;
     reserved: Schema.Attribute.Integer &

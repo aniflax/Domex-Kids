@@ -29,6 +29,12 @@
     "sku": {
       "type": "string"
     },
+    "photo": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images"]
+    },
     "stock": {
       "type": "integer",
       "default": 0,
