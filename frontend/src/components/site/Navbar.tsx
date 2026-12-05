@@ -1,12 +1,18 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { LogIn, Menu, User, X } from "lucide-react";
 import { navLinks } from "@/lib/site-config";
+import { useAuth } from "@/lib/auth";
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { user } = useAuth();
+
+  const isStaff =
+    user?.appRole === "admin" || user?.appRole === "staff" || user?.appRole === "pending_staff";
+  const accountPath = isStaff ? "/staff/dashboard" : user ? "/showroom" : "/login";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -15,7 +21,9 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   return (
     <>
@@ -28,12 +36,8 @@ export function Navbar() {
       >
         <div className="container-x mx-auto flex h-20 max-w-7xl items-center justify-between">
           <Link to="/" className="flex items-baseline gap-2">
-            <span className="font-serif text-2xl font-semibold tracking-wider">
-              DOMEX
-            </span>
-            <span className="text-[0.6rem] tracking-[0.35em] text-brand">
-              KIDS
-            </span>
+            <span className="font-serif text-2xl font-semibold tracking-wider">DOMEX</span>
+            <span className="text-[0.6rem] tracking-[0.35em] text-brand">KIDS</span>
           </Link>
           <nav className="hidden items-center gap-7 lg:flex" aria-label="Primary">
             {navLinks.map((l) => (
@@ -51,6 +55,14 @@ export function Navbar() {
             <Link to="/contact" className="btn-outline hidden md:inline-flex">
               Enquire
             </Link>
+            <Link
+              to={accountPath}
+              aria-label={user ? "My account" : "Sign in"}
+              title={user ? "My account" : "Sign in"}
+              className="grid h-11 w-11 place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-foreground hover:text-background"
+            >
+              {user ? <User className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
+            </Link>
             <button
               type="button"
               aria-label="Open menu"
@@ -63,13 +75,8 @@ export function Navbar() {
         </div>
       </header>
 
-      <div
-        className={`fixed inset-0 z-[100] lg:hidden ${open ? "visible" : "invisible"}`}
-      >
-        <div
-          className="absolute inset-0 bg-white"
-          onClick={() => setOpen(false)}
-        />
+      <div className={`fixed inset-0 z-[100] lg:hidden ${open ? "visible" : "invisible"}`}>
+        <div className="absolute inset-0 bg-white" onClick={() => setOpen(false)} />
         <aside
           className={`absolute inset-0 flex flex-col bg-white p-8 transition-transform duration-500 ${
             open ? "translate-x-0" : "translate-x-full"
@@ -100,10 +107,14 @@ export function Navbar() {
             ))}
           </nav>
           <Link
-            to="/contact"
+            to={accountPath}
             onClick={() => setOpen(false)}
-            className="btn-solid mt-10 w-full"
+            className="btn-outline mt-10 w-full gap-2"
           >
+            {user ? <User className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+            {user ? "My account" : "Sign in"}
+          </Link>
+          <Link to="/contact" onClick={() => setOpen(false)} className="btn-solid mt-3 w-full">
             Send Enquiry
           </Link>
         </aside>
