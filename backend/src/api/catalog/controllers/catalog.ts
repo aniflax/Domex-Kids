@@ -158,6 +158,76 @@ export default ({ strapi }: { strapi: any }) => ({
     });
   },
 
+  async products(ctx: any) {
+    const user = requireAuth(ctx);
+    const session = await getActiveSession(strapi, user.id, { create: true });
+    await expireStaleReservations(strapi);
+    const master = isMasterPassActive(session);
+
+    const catRows = await strapi.db.query('api::category.category').findMany({
+      orderBy: { title: 'asc' },
+    });
+    const idToDoc = new Map<number, string>(catRows.map((r: any) => [r.id, r.documentId]));
+    const publishedIds = catRows.filter((r: any) => r.publishedAt).map((r: any) => r.id);
+
+    const accesses = master ? [] : await accessForSession(strapi, session.id);
+    // Unlock by category documentId so draft/published row id differences don't
+    // cause a product to appear locked after a successful unlock.
+    const unlockedDocs = new Set<string>();
+    for (const a of accesses) {
+      const catId = typeof a.category === 'object' ? a.category?.id : a.category;
+      const doc = catId ? idToDoc.get(catId) : undefined;
+      if (doc) unlockedDocs.add(doc);
+    }
+
+    const products = await strapi.db.query('api::product.product').findMany({
+      where: { category: { $in: publishedIds }, publishedAt: { $notNull: true } },
+      populate: { photos: true, category: true, variants: true, subcategory: true },
+    });
+
+    const cartCount = await strapi.db.query('api::reservation.reservation').count({
+      where: { session: session.id, status: 'active' },
+    });
+
+    return ctx.send({
+      masterPassActive: master,
+      cartCount,
+      products: products.map((product: any) => {
+        const catId = typeof product.category === 'object' ? product.category?.id : product.category;
+        const catDoc = idToDoc.get(catId) ?? '';
+        const unlocked = master || (catDoc ? unlockedDocs.has(catDoc) : false);
+        const base: any = {
+          documentId: product.documentId,
+          title: product.title,
+          tagline: product.tagline ?? null,
+          subText: product.subText ?? null,
+          description: product.description ?? null,
+          price: product.price ?? null,
+          photos: product.photos ?? [],
+          category: product.category
+            ? { documentId: catDoc, title: product.category.title }
+            : null,
+          subcategory: product.subcategory
+            ? { documentId: product.subcategory.documentId, title: product.subcategory.title }
+            : null,
+          unlocked,
+        };
+        // Only reveal stock/variants once the category is unlocked.
+        base.variants = unlocked
+          ? (product.variants ?? []).map((v: any) => ({
+              documentId: v.documentId,
+              color: v.color,
+              size: v.size,
+              sku: v.sku ?? null,
+              stock: v.stock ?? 0,
+              available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
+            }))
+          : [];
+        return base;
+      }),
+    });
+  },
+
   async category(ctx: any) {
     const user = requireAuth(ctx);
     const session = await getActiveSession(strapi, user.id, { create: true });
@@ -254,9 +324,18 @@ export default ({ strapi }: { strapi: any }) => ({
     if (!variant) return ctx.notFound('Variant not found');
     const product = variant.product;
     const productId = typeof product === 'object' ? product?.id : product;
-    const categoryId = typeof product === 'object' ? (typeof product.category === 'object' ? product.category?.id : product.category) : null;
+    const categoryObj = typeof product === 'object' && product.category && typeof product.category === 'object' ? product.category : null;
+    const categoryDocId = categoryObj?.documentId ?? null;
+    const categoryId = categoryObj?.id ?? (typeof product === 'object' ? product.category : null);
     if (categoryId) {
-      const unlocked = await isCategoryUnlocked(strapi, session, [categoryId]);
+      // A draft-and-publish category has separate draft + published rows and the
+      // variant may link to either. Access is granted on the canonical row, so
+      // check unlock against every row id of this category document.
+      const catRows = categoryDocId
+        ? await strapi.db.query('api::category.category').findMany({ where: { documentId: categoryDocId } })
+        : [];
+      const categoryIds = catRows.length ? catRows.map((r: any) => r.id) : [categoryId];
+      const unlocked = await isCategoryUnlocked(strapi, session, categoryIds);
       if (!unlocked) return ctx.forbidden('This category is locked. Ask staff for the code or QR.');
     }
 
@@ -382,7 +461,7 @@ export default ({ strapi }: { strapi: any }) => ({
     const user = requireAuth(ctx);
     const orders = await strapi.db.query('api::order.order').findMany({
       where: { customer: user.id },
-      populate: { customer: true, session: true },
+      populate: { customer: true, session: true, items: true },
       orderBy: { requestedAt: 'desc' },
       limit: 100,
     });

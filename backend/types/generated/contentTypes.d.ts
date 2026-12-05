@@ -657,7 +657,7 @@ export interface ApiOrderOrder extends Struct.CollectionTypeSchema {
       'api::store-session.store-session'
     >;
     status: Schema.Attribute.Enumeration<
-      ['requested', 'picking', 'ready', 'completed', 'cancelled']
+      ['requested', 'approved', 'picking', 'ready', 'completed', 'cancelled']
     > &
       Schema.Attribute.DefaultTo<'requested'>;
     totalItems: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
@@ -1402,6 +1402,7 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.SetMinMaxLength<{
         minLength: 6;
       }>;
+    phone: Schema.Attribute.String;
     picture: Schema.Attribute.String;
     provider: Schema.Attribute.String;
     publishedAt: Schema.Attribute.DateTime;

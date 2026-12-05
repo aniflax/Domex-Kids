@@ -100,7 +100,7 @@ export default ({ strapi }: { strapi: any }) => ({
   async orders(ctx: any) {
     requireRole(ctx, ['admin']);
     const orders = await strapi.db.query('api::order.order').findMany({
-      populate: { customer: true, session: true },
+      populate: { customer: true, session: true, items: true },
       orderBy: { requestedAt: 'desc' },
       limit: 200,
     });

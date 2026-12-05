@@ -13,6 +13,7 @@ type StaffCustomer = {
   sessionId: number;
   checkInAt: string;
   masterPassActive: boolean;
+  masterPassExpiresAt: string | null;
   customer: { fullName: string | null; email: string; picture: string | null } | null;
   unlocked: { documentId: string | null; title: string | null }[];
   cart: { title: string; color: string; size: string; quantity: number }[];
@@ -211,6 +212,10 @@ function CustomersTab({
     mutationFn: (sessionId: number) => portalPost("/staff/master-pass", { sessionId }),
     onSuccess: invalidate,
   });
+  const releaseMutation = useMutation({
+    mutationFn: (sessionId: number) => portalPost("/staff/master-pass/release", { sessionId }),
+    onSuccess: invalidate,
+  });
 
   if (customers.length === 0) {
     return (
@@ -231,9 +236,30 @@ function CustomersTab({
             unlockMutation.mutate({ sessionId: c.sessionId, categoryDocumentId })
           }
           onMasterPass={() => masterMutation.mutate(c.sessionId)}
+          onRelease={() => releaseMutation.mutate(c.sessionId)}
         />
       ))}
     </div>
+  );
+}
+
+function MasterPassCountdown({ expiresAt }: { expiresAt: string | null }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (!expiresAt) return null;
+  const ms = new Date(expiresAt).getTime() - now;
+  if (ms <= 0) return <span className="text-muted-foreground">expired</span>;
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  return (
+    <span className="font-medium text-emerald-700">
+      {h > 0 ? `${h}h ` : ""}
+      {m}m {String(s).padStart(2, "0")}s left
+    </span>
   );
 }
 
@@ -242,11 +268,13 @@ function CustomerRow({
   categories,
   onUnlock,
   onMasterPass,
+  onRelease,
 }: {
   customer: StaffCustomer;
   categories: { documentId: string; title: string }[];
   onUnlock: (documentId: string) => void;
   onMasterPass: () => void;
+  onRelease: () => void;
 }) {
   const [selected, setSelected] = useState(categories[0]?.documentId ?? "");
   useEffect(() => {
@@ -278,6 +306,13 @@ function CustomerRow({
           </span>
         )}
       </div>
+
+      {customer.masterPassActive && (
+        <div className="mt-3 flex items-center justify-between rounded-2xl bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
+          <span>Master Pass active</span>
+          <MasterPassCountdown expiresAt={customer.masterPassExpiresAt} />
+        </div>
+      )}
 
       {(customer.unlocked.length > 0 || customer.cart.length > 0) && (
         <div className="mt-3 space-y-1 text-xs text-muted-foreground">
@@ -313,12 +348,21 @@ function CustomerRow({
         >
           Unlock category
         </button>
-        <button
-          onClick={onMasterPass}
-          className="rounded-full border border-border px-4 py-1.5 text-sm font-medium"
-        >
-          Master Pass (2h)
-        </button>
+        {customer.masterPassActive ? (
+          <button
+            onClick={onRelease}
+            className="inline-flex items-center gap-1 rounded-full border border-destructive/40 px-4 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/5"
+          >
+            Reclaim Master Pass
+          </button>
+        ) : (
+          <button
+            onClick={onMasterPass}
+            className="rounded-full border border-border px-4 py-1.5 text-sm font-medium"
+          >
+            Give Master Pass (2h)
+          </button>
+        )}
       </div>
     </div>
   );

@@ -105,6 +105,7 @@ export default ({ strapi }: { strapi: any }) => ({
     if (!sessionId) return ctx.badRequest('sessionId is required');
     const session = await strapi.db.query('api::store-session.store-session').findOne({ where: { id: sessionId } });
     if (!session) return ctx.notFound('Session not found');
+    if (isMasterPassActive(session)) return ctx.badRequest('A Master Pass is already active for this customer');
     const expiresAt = new Date(Date.now() + MASTER_PASS_HOURS * 60 * 60 * 1000).toISOString();
     const updated = await strapi.db.query('api::store-session.store-session').update({
       where: { id: session.id },
@@ -120,11 +121,30 @@ export default ({ strapi }: { strapi: any }) => ({
     return ctx.send({ ok: true, masterPassExpiresAt: updated.masterPassExpiresAt });
   },
 
+  async releaseMasterPass(ctx: any) {
+    const staffUser = requireRole(ctx, STAFF_ROLES);
+    const { sessionId } = ctx.request.body ?? {};
+    if (!sessionId) return ctx.badRequest('sessionId is required');
+    const session = await strapi.db.query('api::store-session.store-session').findOne({ where: { id: sessionId } });
+    if (!session) return ctx.notFound('Session not found');
+    await strapi.db.query('api::store-session.store-session').update({
+      where: { id: session.id },
+      data: { masterPassExpiresAt: null },
+    });
+    await audit(strapi, {
+      actorId: staffUser.id,
+      action: 'master_pass.release',
+      targetType: 'store-session',
+      targetId: session.documentId,
+    });
+    return ctx.send({ ok: true });
+  },
+
   async orders(ctx: any) {
     requireRole(ctx, STAFF_ROLES);
     const orders = await strapi.db.query('api::order.order').findMany({
       where: { status: { $in: ['requested', 'approved', 'picking', 'ready'] } },
-      populate: { customer: true, session: true },
+      populate: { customer: true, session: true, items: true },
       orderBy: { requestedAt: 'asc' },
     });
     return ctx.send({ orders: orders.map(publicOrder) });
@@ -134,7 +154,7 @@ export default ({ strapi }: { strapi: any }) => ({
     const staffUser = requireRole(ctx, STAFF_ROLES);
     const order = await strapi.db.query('api::order.order').findOne({
       where: { documentId: ctx.params.documentId },
-      populate: { session: true, customer: true },
+      populate: { session: true, customer: true, items: true },
     });
     if (!order) return ctx.notFound('Order not found');
     if (order.status !== 'requested') return ctx.badRequest('Only new orders can be approved');
