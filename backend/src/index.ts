@@ -35,7 +35,7 @@ async function ensureUploadPermissions(strapi: Core.Strapi) {
 }
 
 /**
- * Custom portal routes (auth / showroom / staff / manage) are gated by the
+ * Custom portal routes (auth / catalog / staff / manage) are gated by the
  * `authenticated` users-permissions role; the real role checks (customer /
  * staff / admin) happen inside the controllers. Grant the route scopes to the
  * authenticated role so any logged-in user can reach them.
@@ -43,9 +43,9 @@ async function ensureUploadPermissions(strapi: Core.Strapi) {
 const PORTAL_ROUTE_GROUPS: Array<[string, string, string[]]> = [
   ['auth', 'auth', ['me']],
   [
-    'showroom',
-    'showroom',
-    ['checkIn', 'home', 'category', 'unlockCode', 'unlockScan', 'getCart', 'addToCart', 'updateCart', 'removeCart', 'request'],
+    'catalog',
+    'catalog',
+    ['home', 'category', 'unlockCode', 'unlockScan', 'getCart', 'addToCart', 'updateCart', 'removeCart', 'request'],
   ],
   [
     'staff',
@@ -80,7 +80,7 @@ export default {
       'expire-reservations': {
         task: async () => {
           const released = await expireStaleReservations(strapi);
-          if (released) strapi.log.info(`[showroom] released ${released} expired reservation(s)`);
+          if (released) strapi.log.info(`[catalog] released ${released} expired reservation(s)`);
         },
         options: { rule: '* * * * *' },
       },

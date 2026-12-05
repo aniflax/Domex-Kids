@@ -10,26 +10,29 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WholesaleRouteImport } from './routes/wholesale'
+import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ProductsRouteImport } from './routes/products'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as InfrastructureRouteImport } from './routes/infrastructure'
 import { Route as FounderRouteImport } from './routes/founder'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as CartRouteImport } from './routes/cart'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ShowroomIndexRouteImport } from './routes/showroom/index'
 import { Route as StaffLoginRouteImport } from './routes/staff/login'
 import { Route as StaffDashboardRouteImport } from './routes/staff/dashboard'
 import { Route as StaffAdminDashboardRouteImport } from './routes/staff/admin-dashboard'
-import { Route as ShowroomUnlockRouteImport } from './routes/showroom/unlock'
-import { Route as ShowroomCartRouteImport } from './routes/showroom/cart'
-import { Route as ShowroomCategoryDocumentIdRouteImport } from './routes/showroom/category/$documentId'
 import { Route as ApiPortalSplatRouteImport } from './routes/api/portal/$'
 
 const WholesaleRoute = WholesaleRouteImport.update({
   id: '/wholesale',
   path: '/wholesale',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnlockRoute = UnlockRouteImport.update({
+  id: '/unlock',
+  path: '/unlock',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -62,6 +65,11 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CartRoute = CartRouteImport.update({
+  id: '/cart',
+  path: '/cart',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
@@ -70,11 +78,6 @@ const AboutRoute = AboutRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShowroomIndexRoute = ShowroomIndexRouteImport.update({
-  id: '/showroom/',
-  path: '/showroom/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StaffLoginRoute = StaffLoginRouteImport.update({
@@ -92,22 +95,6 @@ const StaffAdminDashboardRoute = StaffAdminDashboardRouteImport.update({
   path: '/staff/admin-dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ShowroomUnlockRoute = ShowroomUnlockRouteImport.update({
-  id: '/showroom/unlock',
-  path: '/showroom/unlock',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShowroomCartRoute = ShowroomCartRouteImport.update({
-  id: '/showroom/cart',
-  path: '/showroom/cart',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShowroomCategoryDocumentIdRoute =
-  ShowroomCategoryDocumentIdRouteImport.update({
-    id: '/showroom/category/$documentId',
-    path: '/showroom/category/$documentId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPortalSplatRoute = ApiPortalSplatRouteImport.update({
   id: '/api/portal/$',
   path: '/api/portal/$',
@@ -117,139 +104,125 @@ const ApiPortalSplatRoute = ApiPortalSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/cart': typeof CartRoute
   '/contact': typeof ContactRoute
   '/founder': typeof FounderRoute
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/products': typeof ProductsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
-  '/showroom/cart': typeof ShowroomCartRoute
-  '/showroom/unlock': typeof ShowroomUnlockRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
-  '/showroom/': typeof ShowroomIndexRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
-  '/showroom/category/$documentId': typeof ShowroomCategoryDocumentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/cart': typeof CartRoute
   '/contact': typeof ContactRoute
   '/founder': typeof FounderRoute
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/products': typeof ProductsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
-  '/showroom/cart': typeof ShowroomCartRoute
-  '/showroom/unlock': typeof ShowroomUnlockRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
-  '/showroom': typeof ShowroomIndexRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
-  '/showroom/category/$documentId': typeof ShowroomCategoryDocumentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/cart': typeof CartRoute
   '/contact': typeof ContactRoute
   '/founder': typeof FounderRoute
   '/infrastructure': typeof InfrastructureRoute
   '/login': typeof LoginRoute
   '/products': typeof ProductsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
-  '/showroom/cart': typeof ShowroomCartRoute
-  '/showroom/unlock': typeof ShowroomUnlockRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
-  '/showroom/': typeof ShowroomIndexRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
-  '/showroom/category/$documentId': typeof ShowroomCategoryDocumentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/about'
+    | '/cart'
     | '/contact'
     | '/founder'
     | '/infrastructure'
     | '/login'
     | '/products'
     | '/sitemap.xml'
+    | '/unlock'
     | '/wholesale'
-    | '/showroom/cart'
-    | '/showroom/unlock'
     | '/staff/admin-dashboard'
     | '/staff/dashboard'
     | '/staff/login'
-    | '/showroom/'
     | '/api/portal/$'
-    | '/showroom/category/$documentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
+    | '/cart'
     | '/contact'
     | '/founder'
     | '/infrastructure'
     | '/login'
     | '/products'
     | '/sitemap.xml'
+    | '/unlock'
     | '/wholesale'
-    | '/showroom/cart'
-    | '/showroom/unlock'
     | '/staff/admin-dashboard'
     | '/staff/dashboard'
     | '/staff/login'
-    | '/showroom'
     | '/api/portal/$'
-    | '/showroom/category/$documentId'
   id:
     | '__root__'
     | '/'
     | '/about'
+    | '/cart'
     | '/contact'
     | '/founder'
     | '/infrastructure'
     | '/login'
     | '/products'
     | '/sitemap.xml'
+    | '/unlock'
     | '/wholesale'
-    | '/showroom/cart'
-    | '/showroom/unlock'
     | '/staff/admin-dashboard'
     | '/staff/dashboard'
     | '/staff/login'
-    | '/showroom/'
     | '/api/portal/$'
-    | '/showroom/category/$documentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  CartRoute: typeof CartRoute
   ContactRoute: typeof ContactRoute
   FounderRoute: typeof FounderRoute
   InfrastructureRoute: typeof InfrastructureRoute
   LoginRoute: typeof LoginRoute
   ProductsRoute: typeof ProductsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  UnlockRoute: typeof UnlockRoute
   WholesaleRoute: typeof WholesaleRoute
-  ShowroomCartRoute: typeof ShowroomCartRoute
-  ShowroomUnlockRoute: typeof ShowroomUnlockRoute
   StaffAdminDashboardRoute: typeof StaffAdminDashboardRoute
   StaffDashboardRoute: typeof StaffDashboardRoute
   StaffLoginRoute: typeof StaffLoginRoute
-  ShowroomIndexRoute: typeof ShowroomIndexRoute
   ApiPortalSplatRoute: typeof ApiPortalSplatRoute
-  ShowroomCategoryDocumentIdRoute: typeof ShowroomCategoryDocumentIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -259,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/wholesale'
       fullPath: '/wholesale'
       preLoaderRoute: typeof WholesaleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unlock': {
+      id: '/unlock'
+      path: '/unlock'
+      fullPath: '/unlock'
+      preLoaderRoute: typeof UnlockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -303,6 +283,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cart': {
+      id: '/cart'
+      path: '/cart'
+      fullPath: '/cart'
+      preLoaderRoute: typeof CartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/about': {
       id: '/about'
       path: '/about'
@@ -315,13 +302,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/showroom/': {
-      id: '/showroom/'
-      path: '/showroom'
-      fullPath: '/showroom/'
-      preLoaderRoute: typeof ShowroomIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/staff/login': {
@@ -345,27 +325,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/showroom/unlock': {
-      id: '/showroom/unlock'
-      path: '/showroom/unlock'
-      fullPath: '/showroom/unlock'
-      preLoaderRoute: typeof ShowroomUnlockRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/showroom/cart': {
-      id: '/showroom/cart'
-      path: '/showroom/cart'
-      fullPath: '/showroom/cart'
-      preLoaderRoute: typeof ShowroomCartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/showroom/category/$documentId': {
-      id: '/showroom/category/$documentId'
-      path: '/showroom/category/$documentId'
-      fullPath: '/showroom/category/$documentId'
-      preLoaderRoute: typeof ShowroomCategoryDocumentIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/portal/$': {
       id: '/api/portal/$'
       path: '/api/portal/$'
@@ -379,21 +338,19 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  CartRoute: CartRoute,
   ContactRoute: ContactRoute,
   FounderRoute: FounderRoute,
   InfrastructureRoute: InfrastructureRoute,
   LoginRoute: LoginRoute,
   ProductsRoute: ProductsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  UnlockRoute: UnlockRoute,
   WholesaleRoute: WholesaleRoute,
-  ShowroomCartRoute: ShowroomCartRoute,
-  ShowroomUnlockRoute: ShowroomUnlockRoute,
   StaffAdminDashboardRoute: StaffAdminDashboardRoute,
   StaffDashboardRoute: StaffDashboardRoute,
   StaffLoginRoute: StaffLoginRoute,
-  ShowroomIndexRoute: ShowroomIndexRoute,
   ApiPortalSplatRoute: ApiPortalSplatRoute,
-  ShowroomCategoryDocumentIdRoute: ShowroomCategoryDocumentIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

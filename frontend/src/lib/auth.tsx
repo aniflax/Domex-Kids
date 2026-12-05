@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { portalGet, portalPost, setAuthToken, type AppRole, type PortalUser } from "./portal";
 
@@ -41,13 +34,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const loginWithGoogle = useCallback(async (idToken: string, mode: "customer" | "staff" = "customer") => {
-    const res = await portalPost<{ jwt: string; user: PortalUser }>("/auth/google", { idToken, mode });
-    localStorage.setItem(TOKEN_KEY, res.jwt);
-    setAuthToken(res.jwt);
-    setUser(res.user);
-    return res.user;
-  }, []);
+  const loginWithGoogle = useCallback(
+    async (idToken: string, mode: "customer" | "staff" = "customer") => {
+      const res = await portalPost<{ jwt: string; user: PortalUser }>("/auth/google", {
+        idToken,
+        mode,
+      });
+      localStorage.setItem(TOKEN_KEY, res.jwt);
+      setAuthToken(res.jwt);
+      setUser(res.user);
+      return res.user;
+    },
+    [],
+  );
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
@@ -79,7 +78,7 @@ export function useAuth() {
 
 export function homeForRole(role: AppRole | undefined): string {
   if (role === "admin" || role === "staff" || role === "pending_staff") return "/staff/dashboard";
-  return "/showroom";
+  return "/products";
 }
 
 export function RequireRole({

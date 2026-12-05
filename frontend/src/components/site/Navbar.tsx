@@ -12,7 +12,7 @@ export function Navbar() {
 
   const isStaff =
     user?.appRole === "admin" || user?.appRole === "staff" || user?.appRole === "pending_staff";
-  const accountPath = isStaff ? "/staff/dashboard" : user ? "/showroom" : "/login";
+  const accountPath = isStaff ? "/staff/dashboard" : user ? "/cart" : "/login";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);

@@ -18,6 +18,16 @@ export type StrapiCategory = {
   publishedAt: string;
 };
 
+export type StrapiVariant = {
+  id: number;
+  documentId: string;
+  color: string;
+  size: string;
+  sku: string | null;
+  stock: number;
+  reserved: number;
+};
+
 export type StrapiProduct = {
   id: number;
   documentId: string;
@@ -29,6 +39,7 @@ export type StrapiProduct = {
   price: number | null;
   category: StrapiCategory | string | null;
   photos: StrapiMedia[];
+  variants?: StrapiVariant[];
   createdAt: string;
   updatedAt: string;
   publishedAt: string;
@@ -44,8 +55,17 @@ export type StrapiVideo = {
   publishedAt: string;
 };
 
+export type ProductVariant = {
+  documentId: string;
+  color: string;
+  size: string;
+  sku: string | null;
+  available: number;
+};
+
 export type Product = {
   id: number;
+  documentId: string;
   name: string;
   categoryId: number;
   categoryName: string;
@@ -56,6 +76,7 @@ export type Product = {
   image: string;
   gallery: string[];
   description: string;
+  variants: ProductVariant[];
 };
 
 export type Category = {

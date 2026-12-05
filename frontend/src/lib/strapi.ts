@@ -24,7 +24,10 @@ export async function fetchStrapi<T>(endpoint: string): Promise<T> {
   return res.json();
 }
 
-export function mediaUrl(media: { url: string; formats?: Record<string, { url: string }> }): string {
+export function mediaUrl(media: {
+  url: string;
+  formats?: Record<string, { url: string }>;
+}): string {
   const url = media.formats?.medium?.url || media.formats?.small?.url || media.url;
   if (url.startsWith("http")) return url;
   return `${STRAPI_URL}${url}`;
@@ -63,7 +66,9 @@ function detectPlatform(url: string): "youtube" | "instagram" {
 
 async function fetchInstagramThumbnail(id: string): Promise<string | undefined> {
   try {
-    const res = await fetch(`https://api.instagram.com/oembed?url=https://www.instagram.com/reel/${id}/`);
+    const res = await fetch(
+      `https://api.instagram.com/oembed?url=https://www.instagram.com/reel/${id}/`,
+    );
     if (res.ok) {
       const data = await res.json();
       return data.thumbnail_url;
@@ -77,6 +82,7 @@ export function mapProduct(sp: StrapiProduct): Product {
   const cat = typeof sp.category === "string" ? null : sp.category;
   return {
     id: sp.id,
+    documentId: sp.documentId,
     name: sp.title,
     categoryId: cat?.id ?? 0,
     categoryName: cat?.title ?? "",
@@ -87,6 +93,13 @@ export function mapProduct(sp: StrapiProduct): Product {
     image: images[0] ?? "",
     gallery: images.slice(0, 3),
     description: sp.description ?? "",
+    variants: (sp.variants ?? []).map((v) => ({
+      documentId: v.documentId,
+      color: v.color,
+      size: v.size,
+      sku: v.sku ?? null,
+      available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
+    })),
   };
 }
 
@@ -119,11 +132,13 @@ export function mapVideo(sv: StrapiVideo): Video {
 }
 
 async function enrichVideos(videos: Video[]): Promise<Video[]> {
-  await Promise.all(videos.map(async (v) => {
-    if (v.platform === "instagram") {
-      v.thumbnail = await fetchInstagramThumbnail(v.id);
-    }
-  }));
+  await Promise.all(
+    videos.map(async (v) => {
+      if (v.platform === "instagram") {
+        v.thumbnail = await fetchInstagramThumbnail(v.id);
+      }
+    }),
+  );
   return videos;
 }
 
@@ -140,6 +155,7 @@ export async function fetchHomeProducts(): Promise<Product[]> {
       "filters[showOnHomepage][$eq]": "true",
       "populate[0]": "category",
       "populate[1]": "photos",
+      "populate[2]": "variants",
     }),
   );
   if (!res.ok) throw new Error(`Strapi API error: ${res.status}`);
@@ -152,6 +168,7 @@ export async function fetchAllProducts(): Promise<Product[]> {
     strapiUrl("/products", {
       "populate[0]": "category",
       "populate[1]": "photos",
+      "populate[2]": "variants",
     }),
   );
   if (!res.ok) throw new Error(`Strapi API error: ${res.status}`);

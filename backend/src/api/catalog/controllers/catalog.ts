@@ -104,20 +104,6 @@ async function activeReservations(strapi: any, sessionId: number) {
 }
 
 export default ({ strapi }: { strapi: any }) => ({
-  async checkIn(ctx: any) {
-    const user = requireAuth(ctx);
-    const { deviceLabel } = ctx.request.body ?? {};
-    const now = new Date().toISOString();
-    let session = await getActiveSession(strapi, user.id);
-    if (!session) {
-      session = await strapi.db.query('api::store-session.store-session').create({
-        data: { customer: user.id, status: 'checked_in', checkInAt: now, deviceLabel: deviceLabel ?? null },
-      });
-      await audit(strapi, { actorId: user.id, action: 'check_in', targetType: 'store-session', targetId: session.documentId });
-    }
-    return ctx.send({ session: publicSession(session) });
-  },
-
   async home(ctx: any) {
     const user = requireAuth(ctx);
     const session = await getActiveSession(strapi, user.id, { create: true });
@@ -261,15 +247,22 @@ export default ({ strapi }: { strapi: any }) => ({
     const session = await getActiveSession(strapi, user.id, { create: true });
     await expireStaleReservations(strapi);
 
+    const variant = await strapi.db.query('api::variant.variant').findOne({
+      where: { documentId: variantDocumentId },
+      populate: { product: { populate: { category: true } } },
+    });
+    if (!variant) return ctx.notFound('Variant not found');
+    const product = variant.product;
+    const productId = typeof product === 'object' ? product?.id : product;
+    const categoryId = typeof product === 'object' ? (typeof product.category === 'object' ? product.category?.id : product.category) : null;
+    if (categoryId) {
+      const unlocked = await isCategoryUnlocked(strapi, session, [categoryId]);
+      if (!unlocked) return ctx.forbidden('This category is locked. Ask staff for the code or QR.');
+    }
+
     return strapi.db.transaction(async () => {
-      const variant = await strapi.db.query('api::variant.variant').findOne({
-        where: { documentId: variantDocumentId },
-        populate: { product: true },
-      });
-      if (!variant) return ctx.notFound('Variant not found');
       const available = (variant.stock || 0) - (variant.reserved || 0);
       if (available < qty) return ctx.send({ ok: false, message: 'Not enough stock available', available });
-      const productId = typeof variant.product === 'object' ? variant.product?.id : variant.product;
       const existing = await strapi.db.query('api::reservation.reservation').findOne({
         where: { session: session.id, variant: variant.id, status: 'active' },
       });

@@ -10,7 +10,6 @@ import {
   mediaUrl,
   type AppRole,
 } from "@/lib/portal";
-import { PortalHeader } from "@/components/portal/PortalHeader";
 
 const ROLES: AppRole[] = ["customer", "staff", "admin"];
 
@@ -20,10 +19,14 @@ type CartItem = {
   expiresAt: string | null;
   color: string;
   size: string;
-  product: { documentId: string; title: string; photos: { url: string; formats?: Record<string, { url: string }> }[] } | null;
+  product: {
+    documentId: string;
+    title: string;
+    photos: { url: string; formats?: Record<string, { url: string }> }[];
+  } | null;
 };
 
-export const Route = createFileRoute("/showroom/cart")({
+export const Route = createFileRoute("/cart")({
   head: () => ({ meta: [{ title: "Your cart — DomexKids" }] }),
   component: () => (
     <RequireRole roles={ROLES} redirect="/login">
@@ -56,27 +59,27 @@ function CartPage() {
   const [requested, setRequested] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["showroom", "cart"],
-    queryFn: () => portalGet<{ items: CartItem[] }>("/showroom/cart"),
+    queryKey: ["catalog", "cart"],
+    queryFn: () => portalGet<{ items: CartItem[] }>("/catalog/cart"),
     refetchInterval: 15000,
   });
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["showroom", "cart"] });
-    queryClient.invalidateQueries({ queryKey: ["showroom", "home"] });
-    queryClient.invalidateQueries({ queryKey: ["showroom", "category"] });
+    queryClient.invalidateQueries({ queryKey: ["catalog", "cart"] });
+    queryClient.invalidateQueries({ queryKey: ["catalog", "home"] });
   };
 
   const updateMutation = useMutation({
-    mutationFn: (vars: { id: number; quantity: number }) => portalPatch(`/showroom/cart/${vars.id}`, { quantity: vars.quantity }),
+    mutationFn: (vars: { id: number; quantity: number }) =>
+      portalPatch(`/catalog/cart/${vars.id}`, { quantity: vars.quantity }),
     onSuccess: invalidate,
   });
   const removeMutation = useMutation({
-    mutationFn: (id: number) => portalDelete(`/showroom/cart/${id}`),
+    mutationFn: (id: number) => portalDelete(`/catalog/cart/${id}`),
     onSuccess: invalidate,
   });
   const requestMutation = useMutation({
-    mutationFn: () => portalPost<{ ok: boolean; message?: string }>("/showroom/request"),
+    mutationFn: () => portalPost<{ ok: boolean; message?: string }>("/catalog/request"),
     onSuccess: (res) => {
       if (res.ok) {
         setRequested(true);
@@ -90,10 +93,15 @@ function CartPage() {
   const items = data?.items ?? [];
 
   return (
-    <div className="min-h-screen bg-background">
-      <PortalHeader title="Your Cart" back="/showroom" />
+    <div className="pt-28 pb-16">
+      <div className="mx-auto max-w-2xl px-4">
+        <div className="mb-6 flex items-center justify-between">
+          <h1 className="font-serif text-3xl">Your Cart</h1>
+          <Link to="/products" search={{ category: "" }} className="text-sm underline">
+            Continue shopping
+          </Link>
+        </div>
 
-      <div className="mx-auto max-w-2xl px-4 py-6">
         {requested ? (
           <div className="rounded-2xl border border-green-200 bg-green-50 p-6 text-center text-green-800">
             <div className="text-3xl">🎉</div>
@@ -102,10 +110,10 @@ function CartPage() {
               Our staff will pull your selected items. Please wait at the counter.
             </p>
             <button
-              onClick={() => navigate({ to: "/showroom" })}
+              onClick={() => navigate({ to: "/products", search: { category: "" } })}
               className="mt-4 rounded-full bg-foreground px-6 py-2.5 text-sm font-medium text-background"
             >
-              Back to showroom
+              Back to products
             </button>
           </div>
         ) : (
@@ -114,8 +122,8 @@ function CartPage() {
             {!isLoading && items.length === 0 && (
               <div className="rounded-2xl border border-border p-6 text-center text-sm text-muted-foreground">
                 Your cart is empty.{" "}
-                <Link to="/showroom" className="underline">
-                  Browse the showroom
+                <Link to="/products" search={{ category: "" }} className="underline">
+                  Browse products
                 </Link>
                 .
               </div>
@@ -123,10 +131,17 @@ function CartPage() {
 
             <div className="space-y-3">
               {items.map((item) => (
-                <div key={item.id} className="flex gap-3 rounded-2xl border border-border bg-card p-3">
+                <div
+                  key={item.id}
+                  className="flex gap-3 rounded-2xl border border-border bg-card p-3"
+                >
                   <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">
                     {item.product?.photos?.[0] && (
-                      <img src={mediaUrl(item.product.photos[0])} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={mediaUrl(item.product.photos[0])}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -141,7 +156,9 @@ function CartPage() {
                   <div className="flex flex-col items-end justify-between">
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity - 1 })}
+                        onClick={() =>
+                          updateMutation.mutate({ id: item.id, quantity: item.quantity - 1 })
+                        }
                         disabled={item.quantity <= 1}
                         className="h-7 w-7 rounded-full border border-border text-sm disabled:opacity-40"
                       >
@@ -149,7 +166,9 @@ function CartPage() {
                       </button>
                       <span className="w-5 text-center text-sm">{item.quantity}</span>
                       <button
-                        onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
+                        onClick={() =>
+                          updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })
+                        }
                         className="h-7 w-7 rounded-full border border-border text-sm"
                       >
                         +

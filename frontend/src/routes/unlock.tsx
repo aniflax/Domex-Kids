@@ -5,7 +5,7 @@ import { portalPost, type AppRole } from "@/lib/portal";
 
 const ROLES: AppRole[] = ["customer", "staff", "admin"];
 
-export const Route = createFileRoute("/showroom/unlock")({
+export const Route = createFileRoute("/unlock")({
   validateSearch: (search: Record<string, unknown>) => ({ t: String(search.t ?? "") }),
   head: () => ({ meta: [{ title: "Unlocking — DomexKids" }] }),
   component: () => (
@@ -27,7 +27,7 @@ function UnlockPage() {
       return;
     }
     portalPost<{ ok: boolean; message?: string; category?: { title: string } }>(
-      "/showroom/unlock/scan",
+      "/catalog/unlock/scan",
       { token: t },
     )
       .then((res) => {
@@ -68,10 +68,11 @@ function UnlockPage() {
           </>
         )}
         <Link
-          to="/showroom"
+          to="/products"
+          search={{ category: "" }}
           className="mt-6 inline-block rounded-full bg-foreground px-6 py-2.5 text-sm font-medium text-background"
         >
-          Go to showroom
+          Go to products
         </Link>
       </div>
     </div>

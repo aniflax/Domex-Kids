@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { GoogleSignIn } from "@/components/portal/GoogleSignIn";
 
 export const Route = createFileRoute("/login")({
-  head: () => ({ meta: [{ title: "Sign in — DomexKids Showroom" }] }),
+  head: () => ({ meta: [{ title: "Sign in — DomexKids" }] }),
   component: CustomerLogin,
 });
 
@@ -16,7 +16,11 @@ function CustomerLogin() {
 
   useEffect(() => {
     if (!loading && user) {
-      navigate({ to: user.appRole === "customer" ? "/showroom" : "/staff/dashboard" });
+      if (user.appRole === "customer") {
+        navigate({ to: "/products", search: { category: "" } });
+      } else {
+        navigate({ to: "/staff/dashboard" });
+      }
     }
   }, [user, loading, navigate]);
 
@@ -25,7 +29,7 @@ function CustomerLogin() {
     setError(null);
     try {
       await loginWithGoogle(idToken, "customer");
-      navigate({ to: "/showroom" });
+      navigate({ to: "/products", search: { category: "" } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
@@ -38,7 +42,7 @@ function CustomerLogin() {
       <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-8 shadow-sm">
         <div className="text-center">
           <p className="font-display text-3xl tracking-tight text-foreground">DOMEX KIDS</p>
-          <p className="mt-1 text-sm text-muted-foreground">Digital Showroom</p>
+          <p className="mt-1 text-sm text-muted-foreground">Retailer Portal</p>
         </div>
 
         <div className="mt-8 space-y-1 text-center">

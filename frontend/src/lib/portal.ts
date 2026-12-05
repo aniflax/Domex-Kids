@@ -50,39 +50,10 @@ export const portalPost = <T = any>(path: string, body?: any) =>
   portalRequest<T>(path, { method: "POST", body });
 export const portalPatch = <T = any>(path: string, body?: any) =>
   portalRequest<T>(path, { method: "PATCH", body });
-export const portalDelete = <T = any>(path: string) =>
-  portalRequest<T>(path, { method: "DELETE" });
+export const portalDelete = <T = any>(path: string) => portalRequest<T>(path, { method: "DELETE" });
 
 export { mediaUrl };
 export { STRAPI_URL };
-
-export type PublicCategory = {
-  documentId: string;
-  title: string;
-  image: { url: string; formats?: Record<string, { url: string }> } | null;
-  unlocked: boolean;
-  subcategories: { documentId: string; title: string; image: any }[];
-};
-
-export type Variant = {
-  documentId: string;
-  color: string;
-  size: string;
-  sku: string | null;
-  stock: number;
-  available: number;
-};
-
-export type ShowroomProduct = {
-  documentId: string;
-  title: string;
-  tagline: string | null;
-  subText: string | null;
-  price: number | null;
-  photos: { url: string; formats?: Record<string, { url: string }> }[];
-  subcategory: { documentId: string; title: string } | null;
-  variants: Variant[];
-};
 
 export function formatPrice(price: number | null) {
   if (price === null || price === undefined) return "";

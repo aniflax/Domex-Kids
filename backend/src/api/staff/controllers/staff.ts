@@ -74,7 +74,7 @@ export default ({ strapi }: { strapi: any }) => ({
       code: record.code,
       qrToken: record.qrToken,
       version: record.version,
-      qrUrl: `${base}/showroom/unlock?t=${record.qrToken}`,
+      qrUrl: `${base}/unlock?t=${record.qrToken}`,
       category: { documentId: category.documentId, title: category.title },
     });
   },
