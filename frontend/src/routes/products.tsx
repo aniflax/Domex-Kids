@@ -7,9 +7,12 @@ import { SectionHeading } from "@/components/site/SectionHeading";
 import { images, site } from "@/lib/site-config";
 import { fetchAllCategories, fetchAllProducts } from "@/lib/strapi";
 import { portalGet, portalPost, formatPrice } from "@/lib/portal";
-import { useAuth } from "@/lib/auth";
+import { RequireRole, useAuth } from "@/lib/auth";
+import type { AppRole } from "@/lib/portal";
 import type { Product, Category } from "@/lib/strapi-types";
 import heroImg from "../assets/hero.jpg";
+
+const ROLES: AppRole[] = ["customer", "staff", "admin"];
 
 type CatalogHome = {
   masterPassActive: boolean;
@@ -46,7 +49,11 @@ export const Route = createFileRoute("/products")({
     ],
     links: [{ rel: "canonical", href: "/products" }],
   }),
-  component: Products,
+  component: () => (
+    <RequireRole roles={ROLES} redirect="/login">
+      <Products />
+    </RequireRole>
+  ),
 });
 
 function Products() {
@@ -91,8 +98,7 @@ function Products() {
     ? cats.find((c) => c.documentId === active.categoryDocumentId)
     : null;
   const activeAccess = activeCategory ? access.byDoc.get(activeCategory.documentId) : undefined;
-  const isUnlocked =
-    !user || access.masterPassActive || !activeCategory || Boolean(activeAccess?.unlocked);
+  const isUnlocked = access.masterPassActive || !activeCategory || Boolean(activeAccess?.unlocked);
 
   const addMutation = useMutation({
     mutationFn: (variantDocumentId: string) =>
@@ -141,20 +147,14 @@ function Products() {
               <div className="text-xs uppercase tracking-[0.28em] text-brand font-medium mb-6">
                 Collections
               </div>
-              {user ? (
-                <Link to="/cart" className="btn-outline relative">
-                  Cart
-                  {access.cartCount > 0 && (
-                    <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-[11px] text-background">
-                      {access.cartCount}
-                    </span>
-                  )}
-                </Link>
-              ) : (
-                <Link to="/login" className="btn-outline">
-                  Sign in to hold items
-                </Link>
-              )}
+              <Link to="/cart" className="btn-outline relative">
+                Cart
+                {access.cartCount > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-[11px] text-background">
+                    {access.cartCount}
+                  </span>
+                )}
+              </Link>
             </div>
           </Reveal>
           <Reveal delay={100}>
@@ -359,14 +359,7 @@ function Products() {
                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       Available options
                     </div>
-                    {!user ? (
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        <Link to="/login" className="underline">
-                          Sign in
-                        </Link>{" "}
-                        to hold items.
-                      </p>
-                    ) : !isUnlocked && activeCategory ? (
+                    {!isUnlocked && activeCategory ? (
                       <button
                         onClick={() => {
                           setUnlockTarget(activeCategory);
