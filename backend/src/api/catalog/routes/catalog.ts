@@ -1,7 +1,7 @@
 export default {
   routes: [
     { method: 'GET', path: '/catalog/home', handler: 'catalog.home', config: {} },
-    { method: 'GET', path: '/catalog/products', handler: 'catalog.products', config: {} },
+    { method: 'GET', path: '/catalog/products', handler: 'catalog.products', config: { auth: false } },
     { method: 'GET', path: '/catalog/category/:documentId', handler: 'catalog.category', config: {} },
     { method: 'POST', path: '/catalog/unlock/code', handler: 'catalog.unlockCode', config: {} },
     { method: 'POST', path: '/catalog/unlock/scan', handler: 'catalog.unlockScan', config: {} },

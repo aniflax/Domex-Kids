@@ -160,12 +160,11 @@ function Home() {
   const [video, setVideo] = useState<Video | null>(null);
 
   // Featured products come from the catalogue so the same unlock/Master-Pass
-  // rule applies on the homepage as on /products.
+  // rule applies on the homepage as on /products. Guests see them locked.
   const catalogQuery = useQuery({
     queryKey: ["catalog", "products"],
     queryFn: () => portalGet<{ products: CatalogProduct[] }>("/catalog/products"),
-    enabled: isAuthed,
-    refetchInterval: 10000,
+    refetchInterval: 15000,
   });
   const featured = (catalogQuery.data?.products ?? []).filter((p) => p.showOnHomepage);
 
@@ -404,51 +403,51 @@ function Home() {
             </Link>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8">
-            {featured.length === 0 && (
+            {catalogQuery.isLoading &&
+              Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-muted" />
+              ))}
+            {!catalogQuery.isLoading && featured.length === 0 && (
               <p className="text-sm text-muted-foreground col-span-full">
-                {isAuthed
-                  ? "No featured products yet — keep shopping the collection."
-                  : "Sign in to see featured products and stock."}
+                No featured products yet — browse the full collection.
               </p>
             )}
             {featured.map((p, i) => (
-              <article
-                key={p.documentId}
-                className="reveal group rounded-2xl border border-border bg-white p-3 transition-shadow duration-500 hover:shadow-xl md:p-6"
-                style={{ transitionDelay: `${i * 100}ms` }}
-              >
-                <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-secondary">
-                  {p.photos?.[0] ? (
-                    <img
-                      src={mediaUrl(p.photos[0])}
-                      alt={p.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
-                    />
-                  ) : null}
-                  {isAuthed && !p.unlocked && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/55 text-white backdrop-blur-[2px]">
-                      <Lock className="h-6 w-6" />
-                      <span className="text-xs font-medium">Locked</span>
-                    </div>
-                  )}
-                </div>
-                <div className="mt-2 md:mt-6">
-                  <div className="text-[0.6rem] tracking-[0.2em] text-brand uppercase md:text-xs">
-                    {p.price !== null ? `From ${formatPrice(p.price)}` : "Ages 1–16"}
+              <Reveal key={p.documentId} delay={i * 100}>
+                <article className="group rounded-2xl border border-border bg-white p-3 transition-shadow duration-500 hover:shadow-xl md:p-6">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-secondary">
+                    {p.photos?.[0] ? (
+                      <img
+                        src={mediaUrl(p.photos[0])}
+                        alt={p.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
+                      />
+                    ) : null}
+                    {!p.unlocked && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/55 text-white backdrop-blur-[2px]">
+                        <Lock className="h-6 w-6" />
+                        <span className="text-xs font-medium">Locked</span>
+                      </div>
+                    )}
                   </div>
-                  <h3 className="mt-1 font-serif text-sm md:text-2xl">{p.title}</h3>
-                  <p className="mt-1 hidden text-xs text-muted-foreground leading-relaxed md:mt-2 md:block md:text-sm">
-                    {p.subText}
-                  </p>
-                  <button
-                    onClick={() => setQuickView(p)}
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand link-underline cursor-pointer md:mt-5 md:text-sm md:gap-2"
-                  >
-                    {p.unlocked ? "Shop Now" : "View"}
-                  </button>
-                </div>
-              </article>
+                  <div className="mt-2 md:mt-6">
+                    <div className="text-[0.6rem] tracking-[0.2em] text-brand uppercase md:text-xs">
+                      {p.price !== null ? `From ${formatPrice(p.price)}` : "Ages 1–16"}
+                    </div>
+                    <h3 className="mt-1 font-serif text-sm md:text-2xl">{p.title}</h3>
+                    <p className="mt-1 hidden text-xs text-muted-foreground leading-relaxed md:mt-2 md:block md:text-sm">
+                      {p.subText}
+                    </p>
+                    <button
+                      onClick={() => setQuickView(p)}
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand link-underline cursor-pointer md:mt-5 md:text-sm md:gap-2"
+                    >
+                      {p.unlocked ? "Shop Now" : "View"}
+                    </button>
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </div>
         </div>

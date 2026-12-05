@@ -160,10 +160,12 @@ export default ({ strapi }: { strapi: any }) => ({
   },
 
   async products(ctx: any) {
-    const user = requireAuth(ctx);
-    const session = await getActiveSession(strapi, user.id, { create: true });
-    await expireStaleReservations(strapi);
-    const master = isMasterPassActive(session);
+    // Guests can browse the catalogue (all locked), so the homepage can show
+    // featured products before sign-in. Stock/variants require an unlock.
+    const user = ctx.state?.user ?? null;
+    const session = user ? await getActiveSession(strapi, user.id, { create: true }) : null;
+    if (user) await expireStaleReservations(strapi);
+    const master = session ? isMasterPassActive(session) : false;
 
     const catRows = await strapi.db.query('api::category.category').findMany({
       orderBy: { title: 'asc' },
@@ -171,7 +173,7 @@ export default ({ strapi }: { strapi: any }) => ({
     const idToDoc = new Map<number, string>(catRows.map((r: any) => [r.id, r.documentId]));
     const publishedIds = catRows.filter((r: any) => r.publishedAt).map((r: any) => r.id);
 
-    const accesses = master ? [] : await accessForSession(strapi, session.id);
+    const accesses = session && !master ? await accessForSession(strapi, session.id) : [];
     // Unlock by category documentId so draft/published row id differences don't
     // cause a product to appear locked after a successful unlock.
     const unlockedDocs = new Set<string>();
@@ -186,9 +188,11 @@ export default ({ strapi }: { strapi: any }) => ({
       populate: { photos: true, category: true, variants: { populate: { photo: true } }, subcategory: true },
     });
 
-    const cartCount = await strapi.db.query('api::reservation.reservation').count({
-      where: { session: session.id, status: 'active' },
-    });
+    const cartCount = session
+      ? await strapi.db.query('api::reservation.reservation').count({
+          where: { session: session.id, status: 'active' },
+        })
+      : 0;
 
     return ctx.send({
       masterPassActive: master,

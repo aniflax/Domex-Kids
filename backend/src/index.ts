@@ -71,6 +71,25 @@ async function ensurePortalPermissions(strapi: Core.Strapi) {
 }
 
 /**
+ * The homepage shows featured products before sign-in, so the public role needs
+ * the catalogue read route (everything stays locked — no stock/variants — until
+ * the user authenticates and unlocks).
+ */
+const PUBLIC_ROUTE_ACTIONS = ['api::catalog.catalog.products'];
+
+async function ensurePublicPermissions(strapi: Core.Strapi) {
+  const role = await strapi.db.query('plugin::users-permissions.role').findOne({ where: { type: 'public' } });
+  if (!role) return;
+  const existing = await strapi.db
+    .query('plugin::users-permissions.permission')
+    .findMany({ where: { role: role.id, action: { $in: PUBLIC_ROUTE_ACTIONS } } });
+  const have = new Set(existing.map((p: any) => p.action));
+  for (const action of PUBLIC_ROUTE_ACTIONS.filter((a) => !have.has(a))) {
+    await strapi.db.query('plugin::users-permissions.permission').create({ data: { action, role: role.id } });
+  }
+}
+
+/**
  * The public Content API role can't read variants, so the retailer catalogue is
  * served through the authenticated /catalog endpoints. To make the variant flow
  * testable out of the box, give every published product without variants a small
@@ -115,6 +134,7 @@ export default {
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     await ensureUploadPermissions(strapi);
     await ensurePortalPermissions(strapi);
+    await ensurePublicPermissions(strapi);
     await ensureSampleVariants(strapi);
 
     strapi.cron.add({
