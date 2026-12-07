@@ -29,6 +29,10 @@ export function requireRole(ctx: any, roles: string[]) {
   return user;
 }
 
+export function isPrivileged(user: any) {
+  return Boolean(user && (user.appRole === ROLE.STAFF || user.appRole === ROLE.ADMIN));
+}
+
 export async function verifyGoogleIdToken(idToken: string) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) throw new Error('GOOGLE_CLIENT_ID is not configured on the server');

@@ -5,6 +5,7 @@ import {
   getOrCreateCategoryCode,
   grantAccess,
   isMasterPassActive,
+  isPrivileged,
   regenerateCategoryCode,
   requireAuth,
   releaseReservation,
@@ -36,8 +37,8 @@ async function accessForSession(strapi: any, sessionId: number) {
   return accesses.filter((a: any) => !a.expiresAt || a.expiresAt > now);
 }
 
-async function isCategoryUnlocked(strapi: any, session: any, categoryIds: number[]) {
-  if (isMasterPassActive(session)) return true;
+async function isCategoryUnlocked(strapi: any, session: any, categoryIds: number[], privileged = false) {
+  if (privileged || isMasterPassActive(session)) return true;
   const accesses = await accessForSession(strapi, session.id);
   return accesses.some((a: any) => categoryIds.includes(a.category?.id));
 }
@@ -109,7 +110,9 @@ export default ({ strapi }: { strapi: any }) => ({
     const user = requireAuth(ctx);
     const session = await getActiveSession(strapi, user.id, { create: true });
     await expireStaleReservations(strapi);
+    const privileged = isPrivileged(user);
     const master = isMasterPassActive(session);
+    const allUnlocked = privileged || master;
 
     const catRows = await strapi.db.query('api::category.category').findMany({
       populate: { image: true },
@@ -133,7 +136,7 @@ export default ({ strapi }: { strapi: any }) => ({
       subsByDoc.set(catDoc, list);
     }
 
-    const accesses = master ? [] : await accessForSession(strapi, session.id);
+    const accesses = allUnlocked ? [] : await accessForSession(strapi, session.id);
     const unlockedDocs = new Set<string>();
     for (const a of accesses) {
       const catId = typeof a.category === 'object' ? a.category?.id : a.category;
@@ -153,7 +156,7 @@ export default ({ strapi }: { strapi: any }) => ({
         documentId: c.documentId,
         title: c.title,
         image: c.image ?? null,
-        unlocked: master || unlockedDocs.has(c.documentId),
+        unlocked: allUnlocked || unlockedDocs.has(c.documentId),
         subcategories: subsByDoc.get(c.documentId) ?? [],
       })),
     });
@@ -165,7 +168,9 @@ export default ({ strapi }: { strapi: any }) => ({
     const user = ctx.state?.user ?? null;
     const session = user ? await getActiveSession(strapi, user.id, { create: true }) : null;
     if (user) await expireStaleReservations(strapi);
+    const privileged = session ? isPrivileged(user) : false;
     const master = session ? isMasterPassActive(session) : false;
+    const allUnlocked = privileged || master;
 
     const catRows = await strapi.db.query('api::category.category').findMany({
       orderBy: { title: 'asc' },
@@ -173,7 +178,7 @@ export default ({ strapi }: { strapi: any }) => ({
     const idToDoc = new Map<number, string>(catRows.map((r: any) => [r.id, r.documentId]));
     const publishedIds = catRows.filter((r: any) => r.publishedAt).map((r: any) => r.id);
 
-    const accesses = session && !master ? await accessForSession(strapi, session.id) : [];
+    const accesses = session && !allUnlocked ? await accessForSession(strapi, session.id) : [];
     // Unlock by category documentId so draft/published row id differences don't
     // cause a product to appear locked after a successful unlock.
     const unlockedDocs = new Set<string>();
@@ -200,7 +205,7 @@ export default ({ strapi }: { strapi: any }) => ({
       products: products.map((product: any) => {
         const catId = typeof product.category === 'object' ? product.category?.id : product.category;
         const catDoc = idToDoc.get(catId) ?? '';
-        const unlocked = master || (catDoc ? unlockedDocs.has(catDoc) : false);
+        const unlocked = allUnlocked || (catDoc ? unlockedDocs.has(catDoc) : false);
         const base: any = {
           documentId: product.documentId,
           title: product.title,
@@ -241,7 +246,7 @@ export default ({ strapi }: { strapi: any }) => ({
     const resolved = await resolveCategory(strapi, ctx.params.documentId);
     if (!resolved) return ctx.notFound('Category not found');
 
-    const unlocked = await isCategoryUnlocked(strapi, session, resolved.ids);
+    const unlocked = await isCategoryUnlocked(strapi, session, resolved.ids, isPrivileged(user));
     const subs = await strapi.db.query('api::subcategory.subcategory').findMany({
       where: { category: { $in: resolved.ids }, publishedAt: { $notNull: true } },
       populate: { image: true },
@@ -342,7 +347,7 @@ export default ({ strapi }: { strapi: any }) => ({
         ? await strapi.db.query('api::category.category').findMany({ where: { documentId: categoryDocId } })
         : [];
       const categoryIds = catRows.length ? catRows.map((r: any) => r.id) : [categoryId];
-      const unlocked = await isCategoryUnlocked(strapi, session, categoryIds);
+      const unlocked = await isCategoryUnlocked(strapi, session, categoryIds, isPrivileged(user));
       if (!unlocked) return ctx.forbidden('This category is locked. Ask staff for the code or QR.');
     }
 
