@@ -33,6 +33,30 @@ export function isPrivileged(user: any) {
   return Boolean(user && (user.appRole === ROLE.STAFF || user.appRole === ROLE.ADMIN));
 }
 
+/**
+ * Resolve the signed-in user for public routes declared with `auth: false`.
+ * Strapi skips its auth middleware on those routes, so `ctx.state.user` is
+ * never populated even when a valid bearer token is sent. Guests get `null`.
+ */
+export async function getOptionalUser(strapi: any, ctx: any) {
+  if (ctx.state?.user) return ctx.state.user;
+  const header = ctx.request?.headers?.authorization || ctx.headers?.authorization || '';
+  const [scheme, token] = header.split(' ');
+  if (!token || scheme.toLowerCase() !== 'bearer') return null;
+  try {
+    const payload = await strapi.service('plugin::users-permissions.jwt').verify(token);
+    const userId = payload?.id ?? payload?.userId;
+    if (!userId) return null;
+    const user = await strapi.db
+      .query('plugin::users-permissions.user')
+      .findOne({ where: { id: userId } });
+    if (!user || user.blocked || user.appRole === ROLE.BLOCKED) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyGoogleIdToken(idToken: string) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) throw new Error('GOOGLE_CLIENT_ID is not configured on the server');

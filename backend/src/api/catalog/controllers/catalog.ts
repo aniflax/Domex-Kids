@@ -2,6 +2,7 @@ import {
   audit,
   expireStaleReservations,
   getActiveSession,
+  getOptionalUser,
   getOrCreateCategoryCode,
   grantAccess,
   isMasterPassActive,
@@ -165,7 +166,7 @@ export default ({ strapi }: { strapi: any }) => ({
   async products(ctx: any) {
     // Guests can browse the catalogue (all locked), so the homepage can show
     // featured products before sign-in. Stock/variants require an unlock.
-    const user = ctx.state?.user ?? null;
+    const user = await getOptionalUser(strapi, ctx);
     const session = user ? await getActiveSession(strapi, user.id, { create: true }) : null;
     if (user) await expireStaleReservations(strapi);
     const privileged = session ? isPrivileged(user) : false;
