@@ -1,6 +1,7 @@
 import { mediaUrl } from "./strapi";
 
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
+const WORKER_API_URL = import.meta.env.VITE_WORKER_API_URL || "https://domex-kids-api.domexkidss.workers.dev";
 
 export type AppRole = "customer" | "pending_staff" | "staff" | "admin" | "blocked";
 
@@ -21,7 +22,10 @@ export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
-const API_BASE = typeof window === "undefined" ? `${STRAPI_URL}/api` : "/api/portal";
+// Use Worker API in production, proxy in development
+const API_BASE = typeof window === "undefined"
+  ? `${STRAPI_URL}/api`
+  : (import.meta.env.PROD ? `${WORKER_API_URL}/api` : "/api/portal");
 
 export async function portalRequest<T = any>(
   path: string,

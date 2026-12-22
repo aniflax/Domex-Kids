@@ -1,0 +1,43 @@
+{
+  "name": "exsolve",
+  "version": "1.3.1",
+  "description": "Module resolution utilities based on Node.js upstream implementation.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "unjs/exsolve"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@vitest/coverage-v8": "^5.0.5",
+    "automd": "^0.4.3",
+    "changelogen": "^0.6.2",
+    "happy-dom": "^21.0.4",
+    "jiti": "^2.7.0",
+    "obuild": "^0.4.45",
+    "oxfmt": "^0.74.0",
+    "oxlint": "^1.89.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  },
+  "scripts": {
+    "build": "obuild",
+    "bench": "pnpm build && node bench/package-scope.mjs",
+    "dev": "vitest dev",
+    "lint": "oxlint . && oxfmt --check .",
+    "fmt": "automd && oxlint && oxfmt .",
+    "node-ts": "node --disable-warning=ExperimentalWarning --experimental-strip-types",
+    "release": "pnpm test && pnpm build && changelogen --release && pnpm publish && git push --follow-tags",
+    "test": "pnpm lint && pnpm test:types && vitest run --coverage",
+    "test:types": "tsc --noEmit --skipLibCheck"
+  }
+}

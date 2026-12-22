@@ -1,0 +1,22 @@
+name = "domex-kids-api"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "production"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "domex-kids-db"
+database_id = "1864988b-e665-46d0-b82b-7b0879c2fa59"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "domex-kids-media"
+
+[env.production]
+vars = { ENVIRONMENT = "production" }
+
+[env.dev]
+vars = { ENVIRONMENT = "development" }

@@ -9,6 +9,8 @@ import type {
 } from "./strapi-types";
 
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
+const WORKER_API_URL = import.meta.env.VITE_WORKER_API_URL || "https://domex-kids-api.domexkidss.workers.dev";
+const USE_WORKER = import.meta.env.PROD;
 
 function strapiUrl(path: string, params: Record<string, string>): string {
   const url = new URL(`${STRAPI_URL}/api${path}`);
@@ -143,6 +145,18 @@ async function enrichVideos(videos: Video[]): Promise<Video[]> {
 }
 
 export async function fetchHomeCategories(): Promise<Category[]> {
+  if (USE_WORKER) {
+    const res = await fetch(`${WORKER_API_URL}/api/home-categories`);
+    if (!res.ok) throw new Error(`API error: ${res.status}`);
+    const json = await res.json();
+    return (json.data || []).map((c: any) => ({
+      id: c.id,
+      documentId: c.documentId,
+      name: c.name,
+      description: c.description || "",
+      image: c.image || "",
+    }));
+  }
   const res = await fetchStrapi<{ data: StrapiCategory[] }>(
     "/categories?filters[showOnHomepage][$eq]=true&populate=image",
   );
@@ -168,6 +182,19 @@ export async function fetchAllCategories(): Promise<Category[]> {
 }
 
 export async function fetchVideos(): Promise<Video[]> {
+  if (USE_WORKER) {
+    const res = await fetch(`${WORKER_API_URL}/api/videos`);
+    if (!res.ok) throw new Error(`API error: ${res.status}`);
+    const json = await res.json();
+    const videos: Video[] = (json.data || []).map((v: any) => ({
+      title: v.title,
+      videoUrl: "",
+      platform: v.platform || "youtube",
+      id: v.id,
+      thumbnail: v.thumbnail,
+    }));
+    return videos;
+  }
   const res = await fetchStrapi<{ data: StrapiVideo[] }>("/videos");
   const videos = res.data.map(mapVideo);
   return enrichVideos(videos);
