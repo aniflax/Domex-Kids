@@ -164,30 +164,19 @@ export default ({ strapi }: { strapi: any }) => ({
   },
 
   async products(ctx: any) {
-    // Guests can browse the catalogue (all locked), so the homepage can show
-    // featured products before sign-in. Stock/variants require an unlock.
+    // All products are publicly browsable (unlocked). Authentication is only
+    // required when adding to cart / purchasing.
     const user = await getOptionalUser(strapi, ctx);
     const session = user ? await getActiveSession(strapi, user.id, { create: true }) : null;
     if (user) await expireStaleReservations(strapi);
     const privileged = session ? isPrivileged(user) : false;
     const master = session ? isMasterPassActive(session) : false;
-    const allUnlocked = privileged || master;
 
     const catRows = await strapi.db.query('api::category.category').findMany({
       orderBy: { title: 'asc' },
     });
     const idToDoc = new Map<number, string>(catRows.map((r: any) => [r.id, r.documentId]));
     const publishedIds = catRows.filter((r: any) => r.publishedAt).map((r: any) => r.id);
-
-    const accesses = session && !allUnlocked ? await accessForSession(strapi, session.id) : [];
-    // Unlock by category documentId so draft/published row id differences don't
-    // cause a product to appear locked after a successful unlock.
-    const unlockedDocs = new Set<string>();
-    for (const a of accesses) {
-      const catId = typeof a.category === 'object' ? a.category?.id : a.category;
-      const doc = catId ? idToDoc.get(catId) : undefined;
-      if (doc) unlockedDocs.add(doc);
-    }
 
     const products = await strapi.db.query('api::product.product').findMany({
       where: { category: { $in: publishedIds }, publishedAt: { $notNull: true } },
@@ -203,11 +192,11 @@ export default ({ strapi }: { strapi: any }) => ({
     return ctx.send({
       masterPassActive: master,
       cartCount,
+      isAuthenticated: Boolean(user),
       products: products.map((product: any) => {
         const catId = typeof product.category === 'object' ? product.category?.id : product.category;
         const catDoc = idToDoc.get(catId) ?? '';
-        const unlocked = allUnlocked || (catDoc ? unlockedDocs.has(catDoc) : false);
-        const base: any = {
+        return {
           documentId: product.documentId,
           title: product.title,
           tagline: product.tagline ?? null,
@@ -222,21 +211,17 @@ export default ({ strapi }: { strapi: any }) => ({
           subcategory: product.subcategory
             ? { documentId: product.subcategory.documentId, title: product.subcategory.title }
             : null,
-          unlocked,
+          unlocked: true, // All products are now publicly browsable
+          variants: (product.variants ?? []).map((v: any) => ({
+            documentId: v.documentId,
+            color: v.color,
+            size: v.size,
+            sku: v.sku ?? null,
+            photo: v.photo ?? null,
+            stock: v.stock ?? 0,
+            available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
+          })),
         };
-        // Only reveal stock/variants once the category is unlocked.
-        base.variants = unlocked
-          ? (product.variants ?? []).map((v: any) => ({
-              documentId: v.documentId,
-              color: v.color,
-              size: v.size,
-              sku: v.sku ?? null,
-              photo: v.photo ?? null,
-              stock: v.stock ?? 0,
-              available: Math.max(0, (v.stock ?? 0) - (v.reserved ?? 0)),
-            }))
-          : [];
-        return base;
       }),
     });
   },

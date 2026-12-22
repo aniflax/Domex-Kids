@@ -5,8 +5,8 @@ import {
   Check,
   ChevronDown,
   Clock,
-  Lock,
   MapPin,
+  MessageCircle,
   ShoppingBag,
   Sparkles,
   Star,
@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Reveal } from "@/components/site/Reveal";
-import { images } from "@/lib/site-config";
+import { images, site } from "@/lib/site-config";
 import { fetchHomeCategories, fetchVideos } from "@/lib/strapi";
 import { portalGet, mediaUrl, formatPrice } from "@/lib/portal";
 import { useAuth } from "@/lib/auth";
@@ -43,6 +43,17 @@ type CatalogProduct = {
   unlocked: boolean;
   variants: CatalogVariant[];
 };
+
+function buildWhatsAppUrl(product: CatalogProduct) {
+  const lines = [
+    `Hi, I'm interested in: *${product.title}*`,
+    product.price ? `Price: ₹${Number(product.price).toLocaleString("en-IN")}` : "",
+    "",
+    "Please share more details.",
+  ].filter(Boolean);
+  const text = encodeURIComponent(lines.join("\n"));
+  return `https://wa.me/${site.whatsapp}?text=${text}`;
+}
 
 export const Route = createFileRoute("/")({
   loader: async () => {
@@ -424,12 +435,6 @@ function Home() {
                         className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
                       />
                     ) : null}
-                    {!p.unlocked && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/55 text-white backdrop-blur-[2px]">
-                        <Lock className="h-6 w-6" />
-                        <span className="text-xs font-medium">Locked</span>
-                      </div>
-                    )}
                   </div>
                   <div className="mt-2 md:mt-6">
                     <div className="text-[0.6rem] tracking-[0.2em] text-brand uppercase md:text-xs">
@@ -443,7 +448,7 @@ function Home() {
                       onClick={() => setQuickView(p)}
                       className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand link-underline cursor-pointer md:mt-5 md:text-sm md:gap-2"
                     >
-                      {p.unlocked ? "Shop Now" : "View"}
+                      Shop Now
                     </button>
                   </div>
                 </article>
@@ -692,46 +697,30 @@ function Home() {
                 )}
                 <p className="mt-3 text-muted-foreground leading-relaxed">{quickView.subText}</p>
 
-                {!isAuthed ? (
-                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
-                    <p className="font-serif text-lg">Sign in to shop</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Sign in with Google to view stock and hold items.
-                    </p>
-                    <Link to="/login" className="btn-solid mt-4 w-full">
-                      Sign in
-                    </Link>
-                  </div>
-                ) : !quickView.unlocked ? (
-                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
-                    <Lock className="mx-auto h-6 w-6 text-brand" />
-                    <p className="mt-2 font-serif text-lg">This category is locked</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Ask our staff for the 4-digit code, or scan the QR they show you.
-                    </p>
-                    <Link
-                      to="/products"
-                      search={{ category: quickView.category?.documentId ?? "" }}
-                      className="btn-solid mt-4 w-full"
-                    >
-                      Unlock to shop
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
-                    <p className="text-sm text-muted-foreground">
-                      {quickView.variants.length} colour/size option
-                      {quickView.variants.length === 1 ? "" : "s"} available.
-                    </p>
-                    <Link
-                      to="/products"
-                      search={{ category: quickView.category?.documentId ?? "" }}
-                      className="btn-solid mt-3 w-full gap-2"
-                    >
-                      <ShoppingBag className="h-4 w-4" /> Choose options &amp; add to cart
-                    </Link>
-                  </div>
-                )}
+                {/* WhatsApp Enquiry Button */}
+                <a
+                  href={buildWhatsAppUrl(quickView)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-full border border-green-600 bg-green-50 py-3 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Enquire on WhatsApp
+                </a>
+
+                <div className="mt-4 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {quickView.variants.length} colour/size option
+                    {quickView.variants.length === 1 ? "" : "s"} available.
+                  </p>
+                  <Link
+                    to="/products"
+                    search={{ category: quickView.category?.documentId ?? "" }}
+                    className="btn-solid mt-3 w-full gap-2"
+                  >
+                    <ShoppingBag className="h-4 w-4" /> {isAuthed ? "Choose options & add to cart" : "View all options"}
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

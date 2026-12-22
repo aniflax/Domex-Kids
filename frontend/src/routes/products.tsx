@@ -1,16 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Lock, ShoppingBag, X } from "lucide-react";
+import { MessageCircle, ShoppingBag, X } from "lucide-react";
 import { Reveal } from "@/components/site/Reveal";
 import { SectionHeading } from "@/components/site/SectionHeading";
-import { images } from "@/lib/site-config";
+import { images, site } from "@/lib/site-config";
 import { portalGet, portalPost, mediaUrl, formatPrice } from "@/lib/portal";
-import { RequireRole } from "@/lib/auth";
-import type { AppRole } from "@/lib/portal";
+import { useAuth } from "@/lib/auth";
 import heroImg from "../assets/hero.jpg";
-
-const ROLES: AppRole[] = ["customer", "staff", "admin"];
 
 type Variant = {
   documentId: string;
@@ -39,8 +36,21 @@ type CatalogProduct = {
 type CatalogResponse = {
   masterPassActive: boolean;
   cartCount: number;
+  isAuthenticated: boolean;
   products: CatalogProduct[];
 };
+
+function buildWhatsAppUrl(product: CatalogProduct, variant?: Variant | null) {
+  const lines = [
+    `Hi, I'm interested in: *${product.title}*`,
+    variant ? `Variant: ${variant.color} / ${variant.size}` : "",
+    product.price ? `Price: ${formatPrice(product.price)}` : "",
+    "",
+    "Please share more details.",
+  ].filter(Boolean);
+  const text = encodeURIComponent(lines.join("\n"));
+  return `https://wa.me/${site.whatsapp}?text=${text}`;
+}
 
 export const Route = createFileRoute("/products")({
   validateSearch: (search: Record<string, unknown>): { category?: string } => ({
@@ -64,11 +74,7 @@ export const Route = createFileRoute("/products")({
     ],
     links: [{ rel: "canonical", href: "/products" }],
   }),
-  component: () => (
-    <RequireRole roles={ROLES} redirect="/login">
-      <Products />
-    </RequireRole>
-  ),
+  component: Products,
 });
 
 function productImage(p: CatalogProduct) {
@@ -78,6 +84,8 @@ function productImage(p: CatalogProduct) {
 
 function Products() {
   const { category } = Route.useSearch();
+  const { user } = useAuth();
+  const isAuthenticated = Boolean(user);
   const queryClient = useQueryClient();
   const [active, setActive] = useState<CatalogProduct | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -85,9 +93,6 @@ function Products() {
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);
-  const [unlockTarget, setUnlockTarget] = useState<CatalogProduct | null>(null);
-  const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["catalog", "products"],
@@ -129,25 +134,6 @@ function Products() {
       }
     },
     onError: (e) => setCartError(e instanceof Error ? e.message : "Could not add to cart"),
-  });
-
-  const unlockMutation = useMutation({
-    mutationFn: (vars: { documentId: string; code: string }) =>
-      portalPost<{ ok: boolean; message?: string }>("/catalog/unlock/code", {
-        categoryDocumentId: vars.documentId,
-        code: vars.code,
-      }),
-    onSuccess: (res) => {
-      if (res.ok) {
-        setUnlockTarget(null);
-        setCode("");
-        setCodeError(null);
-        invalidate();
-      } else {
-        setCodeError(res.message ?? "Incorrect code");
-      }
-    },
-    onError: (e) => setCodeError(e instanceof Error ? e.message : "Something went wrong"),
   });
 
   const openProduct = (p: CatalogProduct) => {
@@ -248,12 +234,6 @@ function Products() {
                       loading="lazy"
                     />
                   )}
-                  {!p.unlocked && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/55 text-white backdrop-blur-[2px]">
-                      <Lock className="h-6 w-6" />
-                      <span className="text-xs font-medium">Locked</span>
-                    </div>
-                  )}
                 </div>
                 <div className="p-3 md:p-5">
                   {p.tagline && (
@@ -267,13 +247,9 @@ function Products() {
                   )}
                   <button
                     onClick={() => openProduct(p)}
-                    className={`mt-3 w-full rounded-full py-2 text-center text-xs font-medium transition-colors md:text-sm ${
-                      p.unlocked
-                        ? "bg-foreground text-background hover:bg-brand"
-                        : "border border-border hover:bg-accent"
-                    }`}
+                    className="mt-3 w-full rounded-full py-2 text-center text-xs font-medium transition-colors md:text-sm bg-foreground text-background hover:bg-brand"
                   >
-                    {p.unlocked ? "Add to cart" : "Unlock to view"}
+                    View Details
                   </button>
                 </div>
               </article>
@@ -344,26 +320,19 @@ function Products() {
                   </div>
                 )}
 
-                {!active.unlocked ? (
-                  <div className="mt-6 rounded-2xl border border-border bg-secondary/40 p-5 text-center">
-                    <Lock className="mx-auto h-6 w-6 text-brand" />
-                    <p className="mt-2 font-serif text-lg">This category is locked</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Ask our staff for the 4-digit code, or scan the QR they show you.
-                    </p>
-                    <button
-                      onClick={() => {
-                        setUnlockTarget(active);
-                        setCode("");
-                        setCodeError(null);
-                      }}
-                      className="btn-solid mt-4 w-full"
-                    >
-                      Enter unlock code
-                    </button>
-                  </div>
-                ) : active.variants.length === 0 ? (
-                  <p className="mt-6 rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+                {/* WhatsApp Enquiry Button */}
+                <a
+                  href={buildWhatsAppUrl(active, selected)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-full border border-green-600 bg-green-50 py-3 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Enquire on WhatsApp
+                </a>
+
+                {active.variants.length === 0 ? (
+                  <p className="mt-4 rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
                     No colour/size options are set for this product yet.
                   </p>
                 ) : (
@@ -413,9 +382,9 @@ function Products() {
                                 {v.color} · {v.size}
                               </p>
                               <p
-                                className={`text-[0.65rem] ${soldOut ? "text-destructive" : "text-muted-foreground"}`}
+                                className={`text-[0.65rem] ${soldOut ? "text-muted-foreground" : "text-muted-foreground"}`}
                               >
-                                {soldOut ? "Unavailable" : `${v.available} left`}
+                                {soldOut ? "Out of stock" : `${v.available} available`}
                               </p>
                             </div>
                           </button>
@@ -423,56 +392,70 @@ function Products() {
                       })}
                     </div>
 
-                    {selected && (
-                      <div className="mt-4 flex items-center gap-3">
-                        <div className="flex items-center rounded-full border border-border">
+                    {selected && !isAuthenticated ? (
+                      <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-4 text-center">
+                        <p className="text-sm text-muted-foreground">
+                          Sign in to add items to your cart and place orders.
+                        </p>
+                        <Link
+                          to="/login"
+                          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-foreground py-3 text-sm font-medium text-background hover:bg-brand"
+                        >
+                          Sign in to Purchase
+                        </Link>
+                      </div>
+                    ) : selected ? (
+                      <>
+                        <div className="mt-4 flex items-center gap-3">
+                          <div className="flex items-center rounded-full border border-border">
+                            <button
+                              onClick={() => setQty((q) => Math.max(1, q - 1))}
+                              disabled={qty <= 1}
+                              className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
+                            >
+                              −
+                            </button>
+                            <span className="w-8 text-center text-sm font-medium">{qty}</span>
+                            <button
+                              onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                              disabled={qty >= maxQty}
+                              className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
+                            >
+                              +
+                            </button>
+                          </div>
                           <button
-                            onClick={() => setQty((q) => Math.max(1, q - 1))}
-                            disabled={qty <= 1}
-                            className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
+                            onClick={() =>
+                              addMutation.mutate({
+                                variantDocumentId: selected.documentId,
+                                quantity: qty,
+                              })
+                            }
+                            disabled={addMutation.isPending || selected.available <= 0}
+                            className={`flex-1 rounded-full py-3 text-sm font-medium transition-colors disabled:opacity-50 ${
+                              added
+                                ? "bg-emerald-600 text-white"
+                                : "bg-foreground text-background hover:bg-brand"
+                            }`}
                           >
-                            −
-                          </button>
-                          <span className="w-8 text-center text-sm font-medium">{qty}</span>
-                          <button
-                            onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-                            disabled={qty >= maxQty}
-                            className="grid h-9 w-9 place-items-center rounded-full text-lg disabled:opacity-40"
-                          >
-                            +
+                            {added
+                              ? "Added to cart ✓"
+                              : addMutation.isPending
+                                ? "Adding…"
+                                : `Add ${qty} to cart`}
                           </button>
                         </div>
-                        <button
-                          onClick={() =>
-                            addMutation.mutate({
-                              variantDocumentId: selected.documentId,
-                              quantity: qty,
-                            })
-                          }
-                          disabled={addMutation.isPending || selected.available <= 0}
-                          className={`flex-1 rounded-full py-3 text-sm font-medium transition-colors disabled:opacity-50 ${
-                            added
-                              ? "bg-emerald-600 text-white"
-                              : "bg-foreground text-background hover:bg-brand"
-                          }`}
-                        >
-                          {added
-                            ? "Added to cart ✓"
-                            : addMutation.isPending
-                              ? "Adding…"
-                              : `Add ${qty} to cart`}
-                        </button>
-                      </div>
-                    )}
-                    {cartError && <p className="mt-2 text-sm text-destructive">{cartError}</p>}
-                    {added && (
-                      <Link
-                        to="/cart"
-                        className="mt-3 inline-flex items-center gap-2 rounded-full bg-brand/10 px-4 py-2 text-sm font-medium text-brand"
-                      >
-                        <ShoppingBag className="h-4 w-4" /> Go to cart to confirm order →
-                      </Link>
-                    )}
+                        {cartError && <p className="mt-2 text-sm text-destructive">{cartError}</p>}
+                        {added && (
+                          <Link
+                            to="/cart"
+                            className="mt-3 inline-flex items-center gap-2 rounded-full bg-brand/10 px-4 py-2 text-sm font-medium text-brand"
+                          >
+                            <ShoppingBag className="h-4 w-4" /> Go to cart to confirm order →
+                          </Link>
+                        )}
+                      </>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -481,50 +464,6 @@ function Products() {
         </div>
       )}
 
-      {/* Inline unlock */}
-      {unlockTarget && (
-        <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          onClick={() => setUnlockTarget(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-border bg-card p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-medium">Unlock “{unlockTarget.category?.title}”</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Enter the 4-digit code shown on the staff screen, or scan the QR they give you.
-            </p>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
-              inputMode="numeric"
-              autoFocus
-              placeholder="0000"
-              className="mt-4 w-full rounded-xl border border-border bg-background px-4 py-3 text-center text-2xl tracking-[0.5em]"
-            />
-            {codeError && <p className="mt-2 text-sm text-destructive">{codeError}</p>}
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={() => setUnlockTarget(null)}
-                className="flex-1 rounded-full border border-border py-2.5 text-sm font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() =>
-                  unlockTarget.category &&
-                  unlockMutation.mutate({ documentId: unlockTarget.category.documentId, code })
-                }
-                disabled={code.length !== 4 || unlockMutation.isPending}
-                className="flex-1 rounded-full bg-foreground py-2.5 text-sm font-medium text-background disabled:opacity-50"
-              >
-                {unlockMutation.isPending ? "Checking…" : "Unlock"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
