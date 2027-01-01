@@ -23,6 +23,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StaffLoginRouteImport } from './routes/staff/login'
 import { Route as StaffDashboardRouteImport } from './routes/staff/dashboard'
+import { Route as StaffCatalogRouteImport } from './routes/staff/catalog'
 import { Route as StaffAdminDashboardRouteImport } from './routes/staff/admin-dashboard'
 import { Route as ApiPortalSplatRouteImport } from './routes/api/portal/$'
 
@@ -96,6 +97,11 @@ const StaffDashboardRoute = StaffDashboardRouteImport.update({
   path: '/staff/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffCatalogRoute = StaffCatalogRouteImport.update({
+  id: '/staff/catalog',
+  path: '/staff/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffAdminDashboardRoute = StaffAdminDashboardRouteImport.update({
   id: '/staff/admin-dashboard',
   path: '/staff/admin-dashboard',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
+  '/staff/catalog': typeof StaffCatalogRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
+  '/staff/catalog': typeof StaffCatalogRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/unlock': typeof UnlockRoute
   '/wholesale': typeof WholesaleRoute
   '/staff/admin-dashboard': typeof StaffAdminDashboardRoute
+  '/staff/catalog': typeof StaffCatalogRoute
   '/staff/dashboard': typeof StaffDashboardRoute
   '/staff/login': typeof StaffLoginRoute
   '/api/portal/$': typeof ApiPortalSplatRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/wholesale'
     | '/staff/admin-dashboard'
+    | '/staff/catalog'
     | '/staff/dashboard'
     | '/staff/login'
     | '/api/portal/$'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/wholesale'
     | '/staff/admin-dashboard'
+    | '/staff/catalog'
     | '/staff/dashboard'
     | '/staff/login'
     | '/api/portal/$'
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/wholesale'
     | '/staff/admin-dashboard'
+    | '/staff/catalog'
     | '/staff/dashboard'
     | '/staff/login'
     | '/api/portal/$'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   UnlockRoute: typeof UnlockRoute
   WholesaleRoute: typeof WholesaleRoute
   StaffAdminDashboardRoute: typeof StaffAdminDashboardRoute
+  StaffCatalogRoute: typeof StaffCatalogRoute
   StaffDashboardRoute: typeof StaffDashboardRoute
   StaffLoginRoute: typeof StaffLoginRoute
   ApiPortalSplatRoute: typeof ApiPortalSplatRoute
@@ -338,6 +351,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/catalog': {
+      id: '/staff/catalog'
+      path: '/staff/catalog'
+      fullPath: '/staff/catalog'
+      preLoaderRoute: typeof StaffCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff/admin-dashboard': {
       id: '/staff/admin-dashboard'
       path: '/staff/admin-dashboard'
@@ -369,6 +389,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnlockRoute: UnlockRoute,
   WholesaleRoute: WholesaleRoute,
   StaffAdminDashboardRoute: StaffAdminDashboardRoute,
+  StaffCatalogRoute: StaffCatalogRoute,
   StaffDashboardRoute: StaffDashboardRoute,
   StaffLoginRoute: StaffLoginRoute,
   ApiPortalSplatRoute: ApiPortalSplatRoute,

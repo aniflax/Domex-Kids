@@ -42,7 +42,9 @@ export async function portalRequest<T = any>(
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    const message = data?.error?.message ?? `Request failed (${res.status})`;
+    const raw = data?.error;
+    const message =
+      typeof raw === "string" ? raw : (raw?.message ?? `Request failed (${res.status})`);
     const err = new Error(message) as Error & { status?: number };
     err.status = res.status;
     throw err;
@@ -56,6 +58,29 @@ export const portalPost = <T = any>(path: string, body?: any) =>
 export const portalPatch = <T = any>(path: string, body?: any) =>
   portalRequest<T>(path, { method: "PATCH", body });
 export const portalDelete = <T = any>(path: string) => portalRequest<T>(path, { method: "DELETE" });
+
+export async function portalUpload<T = any>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: {
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    },
+    body: form,
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const raw = data?.error;
+    const message =
+      typeof raw === "string" ? raw : (raw?.message ?? `Upload failed (${res.status})`);
+    const err = new Error(message) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
 
 export { mediaUrl };
 export { STRAPI_URL };

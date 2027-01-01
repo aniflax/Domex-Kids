@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 ENVIRONMENT = "production"
+CDN_URL = "https://cdn.domexkids.com"
 
 [[d1_databases]]
 binding = "DB"

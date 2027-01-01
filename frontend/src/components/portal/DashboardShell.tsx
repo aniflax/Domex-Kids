@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
+import { Boxes, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 export function DashboardShell({
@@ -35,17 +35,26 @@ export function DashboardShell({
           </Link>
           <div className="flex items-center gap-3">
             {user?.appRole === "admin" && (
-              <Link
-                to={admin ? "/staff/dashboard" : "/staff/admin-dashboard"}
-                className="btn-outline hidden gap-2 md:inline-flex"
-              >
-                {admin ? (
-                  <LayoutDashboard className="h-4 w-4" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" />
-                )}
-                {admin ? "Staff view" : "Admin"}
-              </Link>
+              <>
+                <Link
+                  to="/staff/catalog"
+                  className="btn-outline hidden gap-2 md:inline-flex"
+                >
+                  <Boxes className="h-4 w-4" />
+                  Catalog
+                </Link>
+                <Link
+                  to={admin ? "/staff/dashboard" : "/staff/admin-dashboard"}
+                  className="btn-outline hidden gap-2 md:inline-flex"
+                >
+                  {admin ? (
+                    <LayoutDashboard className="h-4 w-4" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  {admin ? "Staff view" : "Admin"}
+                </Link>
+              </>
             )}
             <div className="flex items-center gap-2">
               <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-full border border-border bg-card">
