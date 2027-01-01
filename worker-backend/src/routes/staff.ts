@@ -23,32 +23,6 @@ function publicUser(u: any) {
   };
 }
 
-async function audit(
-  db: D1Database,
-  entry: {
-    actorId?: number | null;
-    action: string;
-    targetType?: string | null;
-    targetId?: string | null;
-    meta?: any;
-  }
-) {
-  try {
-    await db.prepare(`
-      INSERT INTO audit_logs (actor_id, action, target_type, target_id, meta, at, created_at)
-      VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-    `).bind(
-      entry.actorId ?? null,
-      entry.action,
-      entry.targetType ?? null,
-      entry.targetId ?? null,
-      entry.meta ? JSON.stringify(entry.meta) : null
-    ).run();
-  } catch {
-    // audit failure should not break the action
-  }
-}
-
 function isMasterPassActive(session: any): boolean {
   return Boolean(session?.master_pass_expires_at) &&
     new Date(session.master_pass_expires_at).getTime() > Date.now();
@@ -229,14 +203,6 @@ staffRoutes.post('/orders/:documentId/approve', async (c: AuthContext) => {
   );
   await c.env.DB.batch(stmts);
 
-  await audit(c.env.DB, {
-    actorId: user.id,
-    action: 'order.approve',
-    targetType: 'order',
-    targetId: order.document_id,
-    meta: { customerId: order.customer_id, sessionId: order.session_id, totalItems: order.total_items },
-  });
-
   return c.json({ ok: true });
 });
 
@@ -282,14 +248,6 @@ staffRoutes.post('/orders/:documentId/checkout', async (c: AuthContext) => {
     );
   }
   await c.env.DB.batch(stmts);
-
-  await audit(c.env.DB, {
-    actorId: user.id,
-    action: 'checkout',
-    targetType: 'order',
-    targetId: order.document_id,
-    meta: { customerId: order.customer_id, sessionId: order.session_id },
-  });
 
   return c.json({ ok: true });
 });
@@ -375,19 +333,11 @@ staffRoutes.post('/unlock', async (c: AuthContext) => {
     `).bind(session.id, category.id, user.id).run();
   }
 
-  await audit(c.env.DB, {
-    actorId: user.id,
-    action: 'unlock.remote',
-    targetType: 'category',
-    targetId: category.document_id,
-    meta: { sessionId: session.id, customerId: session.customer_id },
-  });
   return c.json({ ok: true });
 });
 
 // POST /staff/master-pass - Grant a 2-hour master pass to a session
 staffRoutes.post('/master-pass', async (c: AuthContext) => {
-  const user = c.get('user');
   const body = await c.req.json().catch(() => ({}));
   const sessionId = Number(body?.sessionId);
   if (!sessionId) return c.json({ error: 'sessionId is required' }, 400);
@@ -403,19 +353,11 @@ staffRoutes.post('/master-pass', async (c: AuthContext) => {
     UPDATE store_sessions SET master_pass_expires_at = ?, updated_at = datetime('now') WHERE id = ?
   `).bind(expiresAt, session.id).run();
 
-  await audit(c.env.DB, {
-    actorId: user.id,
-    action: 'master_pass',
-    targetType: 'store-session',
-    targetId: session.document_id,
-    meta: { expiresAt },
-  });
   return c.json({ ok: true, masterPassExpiresAt: expiresAt });
 });
 
 // POST /staff/master-pass/release - Remove a session's master pass
 staffRoutes.post('/master-pass/release', async (c: AuthContext) => {
-  const user = c.get('user');
   const body = await c.req.json().catch(() => ({}));
   const sessionId = Number(body?.sessionId);
   if (!sessionId) return c.json({ error: 'sessionId is required' }, 400);
@@ -427,12 +369,6 @@ staffRoutes.post('/master-pass/release', async (c: AuthContext) => {
     UPDATE store_sessions SET master_pass_expires_at = NULL, updated_at = datetime('now') WHERE id = ?
   `).bind(session.id).run();
 
-  await audit(c.env.DB, {
-    actorId: user.id,
-    action: 'master_pass.release',
-    targetType: 'store-session',
-    targetId: session.document_id,
-  });
   return c.json({ ok: true });
 });
 

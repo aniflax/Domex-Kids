@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Boxes, History, ShoppingCart, Users } from "lucide-react";
+import { Boxes, ShoppingCart, Users } from "lucide-react";
 import { RequireRole } from "@/lib/auth";
 import { portalGet, portalPost, type AppRole } from "@/lib/portal";
 import { DashboardShell, OrderStatusBadge, StatCard } from "@/components/portal/DashboardShell";
@@ -56,17 +56,7 @@ type AdminOrder = {
   items: { title: string; color: string; size: string; quantity: number }[];
 };
 
-type LogRow = {
-  id: number;
-  action: string;
-  targetType: string | null;
-  targetId: string | null;
-  meta: unknown;
-  at: string;
-  actor: { fullName: string | null; email: string } | null;
-};
-
-type Tab = "overview" | "users" | "inventory" | "orders" | "logs";
+type Tab = "overview" | "users" | "inventory" | "orders";
 
 export const Route = createFileRoute("/staff/admin-dashboard")({
   head: () => ({ meta: [{ title: "Admin — DomexKids" }] }),
@@ -113,7 +103,6 @@ function AdminDashboard() {
         { id: "orders", label: "Orders" },
         { id: "inventory", label: "Inventory" },
         { id: "users", label: "Users" },
-        { id: "logs", label: "Activity" },
       ]}
       activeTab={tab}
       onTab={(id) => setTab(id as Tab)}
@@ -176,7 +165,6 @@ function AdminDashboard() {
       {tab === "orders" && <OrdersView orders={orders} />}
       {tab === "inventory" && <InventoryView categories={inventory} />}
       {tab === "users" && <UsersView users={users} />}
-      {tab === "logs" && <LogsView />}
     </DashboardShell>
   );
 }
@@ -342,42 +330,3 @@ function UsersView({ users }: { users: AdminUser[] }) {
   );
 }
 
-function LogsView() {
-  const { data } = useQuery({
-    queryKey: ["admin", "logs"],
-    queryFn: () => portalGet<{ logs: LogRow[] }>("/admin/logs"),
-    refetchInterval: 8000,
-  });
-  const logs = data?.logs ?? [];
-  if (logs.length === 0) {
-    return (
-      <div className="rounded-3xl border border-border bg-white p-10 text-center text-sm text-muted-foreground">
-        No activity yet.
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-2">
-      {logs.map((l) => (
-        <div
-          key={l.id}
-          className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-white px-5 py-3 text-sm"
-        >
-          <div className="flex items-center gap-3">
-            <History className="h-4 w-4 text-brand" />
-            <div>
-              <span className="font-medium capitalize">{l.action.replace(/[._]/g, " ")}</span>
-              <p className="text-xs text-muted-foreground">
-                {l.actor?.fullName ?? l.actor?.email ?? "system"}
-                {l.targetType ? ` → ${l.targetType}` : ""}
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {new Date(l.at).toLocaleString()}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}

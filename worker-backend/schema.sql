@@ -183,18 +183,6 @@ CREATE TABLE IF NOT EXISTS videos (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
--- Audit Logs
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  actor_id INTEGER REFERENCES users(id),
-  action TEXT NOT NULL,
-  target_type TEXT,
-  target_id TEXT,
-  meta TEXT, -- JSON string
-  at TEXT DEFAULT (datetime('now')),
-  created_at TEXT DEFAULT (datetime('now'))
-);
-
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_app_role ON users(app_role);

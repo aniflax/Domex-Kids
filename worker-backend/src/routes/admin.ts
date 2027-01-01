@@ -611,7 +611,7 @@ adminRoutes.delete('/videos/:documentId', async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// Users / Inventory / Orders / Activity (admin dashboard)
+// Users / Inventory / Orders (admin dashboard)
 // ---------------------------------------------------------------------------
 
 const ALLOWED_ROLES = ['customer', 'pending_staff', 'staff', 'admin', 'blocked'];
@@ -630,32 +630,6 @@ function adminPublicUser(u: any) {
   };
 }
 
-async function adminAudit(
-  db: D1Database,
-  entry: {
-    actorId?: number | null;
-    action: string;
-    targetType?: string | null;
-    targetId?: string | null;
-    meta?: any;
-  }
-) {
-  try {
-    await db.prepare(`
-      INSERT INTO audit_logs (actor_id, action, target_type, target_id, meta, at, created_at)
-      VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-    `).bind(
-      entry.actorId ?? null,
-      entry.action,
-      entry.targetType ?? null,
-      entry.targetId ?? null,
-      entry.meta ? JSON.stringify(entry.meta) : null
-    ).run();
-  } catch {
-    // ignore audit failures
-  }
-}
-
 adminRoutes.get('/users', async (c) => {
   const rows = await c.env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 500').all();
   return c.json({
@@ -667,8 +641,7 @@ adminRoutes.get('/users', async (c) => {
   });
 });
 
-adminRoutes.post('/users/:id/role', async (c: AuthContext) => {
-  const actor = c.get('user');
+adminRoutes.post('/users/:id/role', async (c) => {
   const userId = parseInt(c.req.param('id') || '', 10);
   const body = await c.req.json().catch(() => ({}));
   const appRole = body?.appRole;
@@ -680,14 +653,6 @@ adminRoutes.post('/users/:id/role', async (c: AuthContext) => {
   await c.env.DB.prepare(
     `UPDATE users SET app_role = ?, blocked = ?, updated_at = datetime('now') WHERE id = ?`
   ).bind(appRole, appRole === 'blocked' ? 1 : 0, userId).run();
-
-  await adminAudit(c.env.DB, {
-    actorId: actor.id,
-    action: 'user.set_role',
-    targetType: 'user',
-    targetId: String(userId),
-    meta: { appRole, email: user.email },
-  });
 
   const updated: any = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
   return c.json({ user: { ...adminPublicUser(updated), blocked: Boolean(updated.blocked) } });
@@ -792,35 +757,4 @@ adminRoutes.get('/orders', async (c) => {
     });
   }
   return c.json({ orders });
-});
-
-adminRoutes.get('/logs', async (c) => {
-  const rows = await c.env.DB.prepare(`
-    SELECT a.*, u.full_name AS actor_name, u.email AS actor_email
-    FROM audit_logs a LEFT JOIN users u ON a.actor_id = u.id
-    ORDER BY a.at DESC, a.id DESC LIMIT 300
-  `).all();
-
-  const logs = (rows.results || []).map((l: any) => {
-    let meta: any = null;
-    if (l.meta) {
-      try {
-        meta = JSON.parse(l.meta);
-      } catch {
-        meta = l.meta;
-      }
-    }
-    return {
-      id: l.id,
-      action: l.action,
-      targetType: l.target_type ?? null,
-      targetId: l.target_id ?? null,
-      meta,
-      at: l.at,
-      actor: l.actor_id
-        ? { id: l.actor_id, fullName: l.actor_name ?? null, email: l.actor_email ?? null }
-        : null,
-    };
-  });
-  return c.json({ logs });
 });
