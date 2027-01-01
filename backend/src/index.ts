@@ -89,53 +89,12 @@ async function ensurePublicPermissions(strapi: Core.Strapi) {
   }
 }
 
-/**
- * The public Content API role can't read variants, so the retailer catalogue is
- * served through the authenticated /catalog endpoints. To make the variant flow
- * testable out of the box, give every published product without variants a small
- * grid of sample colour/size buckets with stock. Idempotent: only runs when a
- * product has no variants yet.
- */
-const SAMPLE_VARIANTS: Array<{ color: string; size: string; stock: number }> = [
-  { color: 'Blue', size: '26', stock: 8 },
-  { color: 'Blue', size: '28', stock: 5 },
-  { color: 'Red', size: '26', stock: 3 },
-  { color: 'Red', size: '28', stock: 6 },
-  { color: 'White', size: '26', stock: 4 },
-];
-
-async function ensureSampleVariants(strapi: Core.Strapi) {
-  const products = await strapi.db.query('api::product.product').findMany({
-    where: { publishedAt: { $notNull: true } },
-    populate: { variants: true },
-  });
-  let created = 0;
-  for (const product of products) {
-    if ((product.variants ?? []).length > 0) continue;
-    for (const v of SAMPLE_VARIANTS) {
-      await strapi.db.query('api::variant.variant').create({
-        data: {
-          product: product.id,
-          color: v.color,
-          size: v.size,
-          stock: v.stock,
-          reserved: 0,
-          sku: `${product.documentId}-${v.color}-${v.size}`.toUpperCase(),
-        },
-      });
-      created += 1;
-    }
-  }
-  if (created) strapi.log.info(`[catalog] seeded ${created} sample variant(s) across products`);
-}
-
 export default {
   register(/* { strapi }: { strapi: Core.Strapi } */) {},
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     await ensureUploadPermissions(strapi);
     await ensurePortalPermissions(strapi);
     await ensurePublicPermissions(strapi);
-    await ensureSampleVariants(strapi);
 
     strapi.cron.add({
       'expire-reservations': {

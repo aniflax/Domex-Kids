@@ -57,8 +57,8 @@ catalogRoutes.get('/products', async (c) => {
   const products = await c.env.DB.prepare(`
     SELECT p.*, c.document_id as cat_doc_id, c.title as cat_title
     FROM products p
-    LEFT JOIN categories c ON p.category_id = c.id
-    WHERE p.published_at IS NOT NULL AND c.published_at IS NOT NULL
+    LEFT JOIN categories c ON p.category_id = c.id AND c.published_at IS NOT NULL
+    WHERE p.published_at IS NOT NULL
     ORDER BY p.created_at DESC
   `).all();
 
