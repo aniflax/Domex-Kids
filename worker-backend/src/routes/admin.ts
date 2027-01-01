@@ -609,3 +609,218 @@ adminRoutes.delete('/videos/:documentId', async (c) => {
   await c.env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(existing.id).run();
   return c.json({ ok: true });
 });
+
+// ---------------------------------------------------------------------------
+// Users / Inventory / Orders / Activity (admin dashboard)
+// ---------------------------------------------------------------------------
+
+const ALLOWED_ROLES = ['customer', 'pending_staff', 'staff', 'admin', 'blocked'];
+
+function adminPublicUser(u: any) {
+  if (!u) return null;
+  return {
+    id: u.id,
+    documentId: u.document_id,
+    email: u.email,
+    username: u.username,
+    fullName: u.full_name ?? null,
+    phone: u.phone ?? null,
+    picture: u.picture ?? null,
+    appRole: u.app_role,
+  };
+}
+
+async function adminAudit(
+  db: D1Database,
+  entry: {
+    actorId?: number | null;
+    action: string;
+    targetType?: string | null;
+    targetId?: string | null;
+    meta?: any;
+  }
+) {
+  try {
+    await db.prepare(`
+      INSERT INTO audit_logs (actor_id, action, target_type, target_id, meta, at, created_at)
+      VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+    `).bind(
+      entry.actorId ?? null,
+      entry.action,
+      entry.targetType ?? null,
+      entry.targetId ?? null,
+      entry.meta ? JSON.stringify(entry.meta) : null
+    ).run();
+  } catch {
+    // ignore audit failures
+  }
+}
+
+adminRoutes.get('/users', async (c) => {
+  const rows = await c.env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 500').all();
+  return c.json({
+    users: (rows.results || []).map((u: any) => ({
+      ...adminPublicUser(u),
+      blocked: Boolean(u.blocked),
+      createdAt: u.created_at,
+    })),
+  });
+});
+
+adminRoutes.post('/users/:id/role', async (c: AuthContext) => {
+  const actor = c.get('user');
+  const userId = parseInt(c.req.param('id') || '', 10);
+  const body = await c.req.json().catch(() => ({}));
+  const appRole = body?.appRole;
+  if (!ALLOWED_ROLES.includes(appRole)) return c.json({ error: 'Invalid role' }, 400);
+
+  const user: any = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+  if (!user) return c.json({ error: 'User not found' }, 404);
+
+  await c.env.DB.prepare(
+    `UPDATE users SET app_role = ?, blocked = ?, updated_at = datetime('now') WHERE id = ?`
+  ).bind(appRole, appRole === 'blocked' ? 1 : 0, userId).run();
+
+  await adminAudit(c.env.DB, {
+    actorId: actor.id,
+    action: 'user.set_role',
+    targetType: 'user',
+    targetId: String(userId),
+    meta: { appRole, email: user.email },
+  });
+
+  const updated: any = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+  return c.json({ user: { ...adminPublicUser(updated), blocked: Boolean(updated.blocked) } });
+});
+
+adminRoutes.get('/inventory', async (c) => {
+  const categories = await c.env.DB.prepare(
+    'SELECT * FROM categories WHERE published_at IS NOT NULL ORDER BY title ASC'
+  ).all();
+
+  const result = [];
+  for (const cat of (categories.results || []) as any[]) {
+    const products = await c.env.DB.prepare(`
+      SELECT * FROM products WHERE category_id = ? AND published_at IS NOT NULL
+    `).bind(cat.id).all();
+
+    let totalStock = 0;
+    let totalReserved = 0;
+    const productRows = [];
+    for (const p of (products.results || []) as any[]) {
+      const variants = await c.env.DB.prepare(
+        'SELECT * FROM variants WHERE product_id = ? ORDER BY id'
+      ).bind(p.id).all();
+
+      let pStock = 0;
+      let pReserved = 0;
+      const variantRows = [];
+      for (const v of (variants.results || []) as any[]) {
+        const stock = v.stock ?? 0;
+        const reserved = v.reserved ?? 0;
+        pStock += stock;
+        pReserved += reserved;
+        variantRows.push({
+          documentId: v.document_id,
+          color: v.color,
+          size: v.size,
+          sku: v.sku ?? null,
+          stock,
+          reserved,
+          available: Math.max(0, stock - reserved),
+        });
+      }
+      totalStock += pStock;
+      totalReserved += pReserved;
+      productRows.push({
+        documentId: p.document_id,
+        title: p.title,
+        stock: pStock,
+        reserved: pReserved,
+        available: Math.max(0, pStock - pReserved),
+        variants: variantRows,
+      });
+    }
+    productRows.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+
+    result.push({
+      documentId: cat.document_id,
+      title: cat.title,
+      productCount: productRows.length,
+      totalStock,
+      totalReserved,
+      available: Math.max(0, totalStock - totalReserved),
+      products: productRows,
+    });
+  }
+  result.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  return c.json({ categories: result });
+});
+
+adminRoutes.get('/orders', async (c) => {
+  const rows = await c.env.DB.prepare(`
+    SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.picture AS customer_picture
+    FROM orders o LEFT JOIN users u ON o.customer_id = u.id
+    ORDER BY o.requested_at DESC LIMIT 200
+  `).all();
+
+  const orders = [];
+  for (const o of (rows.results || []) as any[]) {
+    const items = await c.env.DB.prepare(
+      'SELECT title, color, size, quantity FROM order_items WHERE order_id = ? ORDER BY id'
+    ).bind(o.id).all();
+    orders.push({
+      documentId: o.document_id,
+      status: o.status,
+      requestedAt: o.requested_at ?? null,
+      completedAt: o.completed_at ?? null,
+      totalItems: o.total_items ?? 0,
+      customer: o.customer_id
+        ? {
+            id: o.customer_id,
+            fullName: o.customer_name ?? null,
+            email: o.customer_email ?? null,
+            picture: o.customer_picture ?? null,
+          }
+        : null,
+      items: (items.results || []).map((it: any) => ({
+        title: it.title,
+        color: it.color,
+        size: it.size,
+        quantity: it.quantity,
+      })),
+    });
+  }
+  return c.json({ orders });
+});
+
+adminRoutes.get('/logs', async (c) => {
+  const rows = await c.env.DB.prepare(`
+    SELECT a.*, u.full_name AS actor_name, u.email AS actor_email
+    FROM audit_logs a LEFT JOIN users u ON a.actor_id = u.id
+    ORDER BY a.at DESC, a.id DESC LIMIT 300
+  `).all();
+
+  const logs = (rows.results || []).map((l: any) => {
+    let meta: any = null;
+    if (l.meta) {
+      try {
+        meta = JSON.parse(l.meta);
+      } catch {
+        meta = l.meta;
+      }
+    }
+    return {
+      id: l.id,
+      action: l.action,
+      targetType: l.target_type ?? null,
+      targetId: l.target_id ?? null,
+      meta,
+      at: l.at,
+      actor: l.actor_id
+        ? { id: l.actor_id, fullName: l.actor_name ?? null, email: l.actor_email ?? null }
+        : null,
+    };
+  });
+  return c.json({ logs });
+});

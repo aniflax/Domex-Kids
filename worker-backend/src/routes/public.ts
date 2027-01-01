@@ -14,6 +14,7 @@ publicRoutes.get('/categories', async (c) => {
     data: (categories.results || []).map((cat: any) => ({
       id: cat.id,
       documentId: cat.document_id,
+      title: cat.title,
       name: cat.title,
       description: cat.description,
       image: cat.image_url,
